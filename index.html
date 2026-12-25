@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hollow Ground</title>
+<meta name="claude:search" content="Hollow Ground is a 2D zombie bunker survival game. You dig underground rooms, put survivors to work and watch night attacks on your hatch through a 30 day story. A side view base builder similar to Fallout Shelter.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#241a13">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0d0a08;color:#fff1dc;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100%;max-width:440px;margin:0 auto}
+#hud{background:linear-gradient(#3a2a1e,#241a13);padding:6px;border-bottom:3px solid #110b07}
+#res{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+#res div{background:#130e0a;border:1px solid #6b533d;border-radius:20px;padding:3px 0;text-align:center}
+#res b{margin:0 3px;font-size:15px}
+#res i{font-style:normal;font-size:11px}
+.neg,#res i.neg{color:#ff6b5e}.pos,#res i.pos{color:#8fe388}
+#row2{display:flex;justify-content:space-between;align-items:center;margin-top:5px;padding:0 4px}
+#info{display:flex;gap:12px;font-weight:700}
+#goal{font-size:11px;color:#ffcf6b;padding:2px 4px 0;text-align:center}
+#stage{flex:1;min-height:0;position:relative}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;font-weight:800;color:inherit;background:linear-gradient(#6a4c33,#46301f);border:2px solid #1a100a;box-shadow:0 3px 0 #1a100a,inset 0 1px 0 #a98460;border-radius:12px;padding:9px;cursor:pointer}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #1a100a}
+button:disabled{opacity:.4;cursor:default}
+#menu{padding:2px 10px}
+#bar{display:grid;grid-template-columns:1fr 1fr 1fr 1.5fr;gap:6px;padding:8px 8px calc(10px);background:#241a13;border-top:3px solid #110b07}
+#bar button{font-size:12px;padding:6px 2px}
+#bar em{display:block;font-style:normal;font-size:20px}
+#end{background:linear-gradient(#e2622c,#a53612)}
+#modal{position:fixed;inset:0;z-index:5;background:#0009;display:none;align-items:flex-end;justify-content:center}
+#box{background:linear-gradient(#2e2119,#1c140f);border:3px solid #c9893f;border-bottom:0;border-radius:20px 20px 0 0;padding:16px;width:100%;max-width:420px;max-height:80%;overflow:auto;box-sizing:border-box}
+#box h2{margin:0 0 8px;font-size:19px;color:#ffb454;text-align:center}
+#box>button,.wide{display:block;width:100%;margin-top:9px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#120d0a;border-radius:12px;padding:7px 9px;margin-bottom:5px}
+.row button{font-size:12px;min-width:104px}.row button.on{background:linear-gradient(#4a9a4f,#2c6a33)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:5px}
+select{font:inherit;background:#46301f;color:inherit;border:2px solid #1a100a;border-radius:10px;padding:7px;max-width:140px}
+#j{color:#cbb9a2;font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="hud"><div id="res"></div><div id="row2"><div id="info"></div><button id="menu" aria-label="Menu">☰</button></div><div id="goal"></div></div>
+<div id="stage"><canvas id="c" aria-label="Your bunker"></canvas></div>
+<div id="bar"><button id="bPeople"><em>👥</em>People</button><button id="bBuild"><em>⛏️</em>Dig</button><button id="bGuard"><em>🛡️</em>Hatch</button><button id="end"><em>🌙</em>End day</button></div>
+</div>
+<div id="modal"><div id="box"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const ROOMS={
+ bunk:['🛏️','Bunks','3 more beds',0],
+ farm:['🌱','Grow room','2 workers make food',2],
+ water:['💧','Filter','2 workers make water',2],
+ gen:['⚡','Generator','Powers 4 rooms',0],
+ work:['🔧','Workshop','2 workers make scrap and ammo',2],
+ clinic:['➕','Clinic','1 worker heals 2 people',1],
+ radio:['📻','Radio','1 worker finds survivors',1]
+};
+const POWERED=['farm','water','work','clinic','radio'];
+const TRAITS={Farmer:'farm',Engineer:'water',Mechanic:'work',Medic:'clinic',Talker:'radio',Soldier:'guard',Scout:'scav'};
+const NAMES=['Mara','Jonah','Priya','Theo','Nimal','Sana','Rex','Ines','Kofi','Lena','Arun','Vera','Dmitri','Hana','Silas','Noor','Pip','Grace','Tariq','Ula','Bram','Ama','Ravi','June'];
+const pick=a=>a[Math.random()*a.length|0],rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+let S;
+
+function person(name,trait){return{id:S.nid++,name:name||pick(NAMES.filter(n=>!S.people.some(p=>p.name===n)))||'Stranger '+S.nid,trait:trait||pick(Object.keys(TRAITS)),hp:3,job:'rest'}}
+function fresh(){
+ S={day:1,food:16,water:16,scrap:35,ammo:16,gate:1,ghp:20,rooms:['bunk','gen'],people:[],nid:1,log:[],seen:{},over:false};
+ S.people.push(person('You','Mechanic'),person('Mara','Farmer'),person('Theo','Scout'));
+ S.people[0].job='scav';S.people[1].job='guard';S.people[2].job='scav';
+}
+const count=r=>S.rooms.filter(x=>x===r).length;
+const beds=()=>3+count('bunk')*3;
+const power=()=>count('gen')*4, used=()=>S.rooms.filter(r=>POWERED.includes(r)).length;
+const slots=j=>j==='guard'||j==='scav'?99:j==='rest'?99:count(j)*ROOMS[j][3];
+const skill=p=>(TRAITS[p.trait]===p.job?1.5:1)*(p.hp<2?.5:1);
+const sum=j=>S.people.filter(p=>p.job===j).reduce((n,p)=>n+skill(p),0);
+const eff=()=>used()>power()?power()/used():1;
+const net=()=>({food:Math.floor(sum('farm')*3*eff())-S.people.length,water:Math.floor(sum('water')*3*eff())-S.people.length});
+const defense=()=>Math.round(S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2));
+const threat=d=>Math.round((2+d*.55)*(d%7===0?1.5:1)*(d===30?1.3:1));
+const digCost=()=>12+(S.rooms.length-2)*5;
+const gateCost=()=>S.gate*30;
+const save=()=>{try{localStorage.setItem('hollowGround1',JSON.stringify(S))}catch(e){}};
+const log=t=>{S.log.unshift('Day '+S.day+': '+t);S.log.length=Math.min(S.log.length,25)};
+
+function modal(title,text,choices){
+ $('modal').style.display='flex';
+ $('box').innerHTML=`<h2>${title}</h2>${text}`;
+ (choices||[['Continue']]).forEach(([label,fn,off])=>{const b=document.createElement('button');b.textContent=label;b.disabled=!!off;b.onclick=()=>{$('modal').style.display='none';fn&&fn();render()};$('box').appendChild(b)});
+}
+function join(name,trait){const p=person(name,trait);S.people.push(p);log(p.name+' the '+p.trait+' joined you.');return p}
+const full=()=>S.people.length>=beds();
+
+const STORY={
+ 3:()=>modal('A voice on the air','<p>A hand radio crackles. "This is Station Nine. If you can hear this, dig deep. They come in waves, every seventh night." Build a <b>Radio</b> room to find others.</p>'),
+ 5:()=>modal('Knocking at the hatch','<p>A man is outside, bleeding and shouting. "I am Jonah. I can fight. Please."</p>',[[full()?'No free beds (build Bunks)':'Let him in',()=>{join('Jonah','Soldier').hp=1},full()],['Give him 4 food and send him away',()=>{S.food=Math.max(0,S.food-4)}],['Keep the hatch shut',()=>log('The knocking stopped before dawn.')]]),
+ 10:()=>modal('Chapter 2: The Signal','<p>Station Nine again. "We were a lab. The cure was never finished. Keep your people alive and we will talk when you are strong."</p><p>A crate drops near your hatch.</p>',[['Haul it down (+30 scrap, +10 ammo)',()=>{S.scrap+=30;S.ammo+=10}]]),
+ 16:()=>modal('The Raiders','<p>Armed strangers call down the vent. "Half your food, or we open your door for the dead."</p>',[['Pay half your food',()=>{S.food=Math.floor(S.food/2)}],['Refuse and fight (hatch takes 10 damage)',()=>{S.ghp=Math.max(1,S.ghp-10);S.scrap+=25;log('You drove off the raiders and took their gear.')}]]),
+ 20:()=>modal('Chapter 3: Dr. Ines','<p>A woman in a lab coat reaches your hatch. "Station Nine is gone. I have the last notes. Give me a Clinic and ten days, and keep a Radio ready."</p>',[[full()?'Squeeze her in':'Welcome her',()=>{join('Ines','Medic')}]]),
+ 25:()=>modal('The ground shakes','<p>Scouts report thousands moving this way. In five nights the Great Horde arrives. Upgrade the hatch and stock ammo.</p>')
+};
+const EVENTS=[
+ ()=>modal('Sealed pharmacy','<p>A scout marks a locked pharmacy.</p>',[['Break in (someone may get hurt)',()=>{S.scrap+=18;const p=pick(S.people);if(Math.random()<.5){p.hp--;log(p.name+' was hurt at the pharmacy.')}S.people.forEach(q=>q.hp=Math.min(3,q.hp+1))}],['Leave it']]),
+ ()=>modal('A trader','<p>A trader lowers a basket down the vent.</p>',[['15 scrap for 14 food',()=>{S.scrap-=15;S.food+=14},S.scrap<15],['15 scrap for 12 ammo',()=>{S.scrap-=15;S.ammo+=12},S.scrap<15],['No thanks']]),
+ ()=>modal('Family at the door','<p>Someone with useful hands asks for shelter.</p>',[['Take them in',()=>join(),full()],['Turn them away']]),
+ ()=>modal('Burst pipe','<p>Water is flooding the lower floor.</p>',[['Spend 10 scrap to fix it',()=>S.scrap-=10,S.scrap<10],['Lose 8 water',()=>S.water=Math.max(0,S.water-8)]])
+];
+
+function endDay(){
+ if(S.over)return;
+ const out=[],n=net();
+ S.food+=n.food;S.water+=n.water;
+ const made=Math.floor(sum('work')*4*eff());S.scrap+=made;S.ammo+=Math.floor(sum('work')*2*eff());
+ for(const p of S.people.filter(p=>p.job==='scav')){
+  const k=skill(p),sc=Math.round(rnd(7,13)*k),fd=Math.round(rnd(0,4)*k);S.scrap+=sc;S.food+=fd;
+  out.push(`${p.name} scavenged ${sc} scrap and ${fd} food.`);
+  if(Math.random()<(p.trait==='Scout'?.06:.14)){p.hp--;out.push(`<span class="neg">${p.name} was bitten at but escaped, hurt.</span>`)}
+  if(Math.random()<.07&&!full())out.push(`${p.name} brought back ${join().name}.`);
+ }
+ if(sum('radio')&&!full()&&Math.random()<.3*sum('radio')*eff())out.push(`The radio guided ${join().name} to your hatch.`);
+ let heal=Math.round(sum('clinic')*2*eff());
+ for(const p of S.people){if(p.hp<3&&Math.random()<(p.job==='rest'?.8:.15))p.hp++;if(heal&&p.hp<3){p.hp++;heal--}}
+ for(const r of ['food','water'])if(S[r]<0){S[r]=0;pick(S.people).hp--;pick(S.people).hp--;out.push(`<span class="neg">Not enough ${r}. People are getting weak.</span>`)}
+ const t=threat(S.day),d=defense();
+ S.ammo=Math.max(0,S.ammo-Math.ceil(Math.min(sum('guard'),t/4)));
+ if(t>d){
+  const dmg=t-d;S.ghp-=dmg;out.push(`<span class="neg">Night attack ${t} beat your defense ${d}. The hatch took ${dmg} damage.</span>`);
+  if(S.ghp<=0){S.ghp=6;const hit=1+(dmg/5|0);for(let i=0;i<hit;i++)pick(S.people).hp-=2;out.push('<span class="neg">The dead broke in!</span>')}
+ }else out.push(`<span class="pos">Night attack ${t}, your defense ${d}. The hatch held.</span>`);
+ const dead=S.people.filter(p=>p.hp<=0);dead.forEach(p=>{out.push(`<span class="neg">${p.name} did not make it.</span>`);log(p.name+' died.')});
+ S.people=S.people.filter(p=>p.hp>0);
+ const night=S.day++;
+ if(!S.people.length){S.over=true;save();return modal('The hollow is silent',`<p>Everyone was lost on day ${night}.</p>`,[['Try again',()=>fresh()]])}
+ save();render();playNight(t,d,night%7===0,()=>modal(night%7===0?'Horde night '+night:'Night '+night,out.map(x=>`<p>${x}</p>`).join(''),[['Morning comes',()=>{
+  if(night===30&&!S.seen.win){S.seen.win=1;const cure=count('clinic')&&count('radio');modal(cure?'You broadcast the cure':'You outlasted the Great Horde',`<p>${cure?'Dr. Ines finishes the formula and your radio sends it to every bunker still listening. The world has a chance.':'The hatch held, but without both a Clinic and a Radio the cure stays buried. Maybe another run.'}</p><p>You saved ${S.people.length} people. Keep playing to see how long the hollow lasts.</p>`)}
+  else if(STORY[S.day])STORY[S.day]();
+  else if(S.day>3&&Math.random()<.3)pick(EVENTS)();
+ }]]));
+}
+
+function build(){
+ const cost=digCost();
+ modal('Dig a new room',`<p>Costs ${cost} scrap. Power used ${used()} of ${power()}.</p>`,[...Object.entries(ROOMS).map(([k,r])=>[`${r[0]} ${r[1]}: ${r[2]}`,()=>{S.scrap-=cost;S.rooms.push(k);log('You dug a '+r[1]+'.')},S.scrap<cost]),['Cancel']]);
+}
+/* ===== 2D game layer ===== */
+const cv=$('c'),g=cv.getContext('2d');
+const VW=390,SKY=250,RW=181,RH=116,COLS=2;
+let VH=600,cam=0,T=0,night=null,parts=[];
+function fit(){const r=$('stage').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),s=r.width/VW;VH=r.height/s;cv.width=r.width*d;cv.height=r.height*d;g.setTransform(s*d,0,0,s*d,0,0)}
+addEventListener('resize',fit);
+let ac,muted=false;
+function tone(f,d,type,vol,to){if(muted||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to||f,t+d);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
+addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}});
+let beat=0;
+setInterval(()=>{if(!ac||muted||document.hidden)return;beat++;
+ if(night){const horde=night.horde;tone(beat%2?55:48,.18,'sine',.16,35);if(horde&&beat%2)tone(98,.3,'sawtooth',.03,92);return}
+ if(beat%16===1)tone(55,7,'sine',.05,54);
+ if(beat%5===0){const n=[220,261.6,293.7,329.6,392][Math.random()*5|0];tone(n,1.6,'triangle',.018,n)}
+},450);
+
+const box=(x,y,w,h,c,r)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r||0);g.fill()};
+const circ=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const line=(x1,y1,x2,y2,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+const label=(t,x,y,s,c,a)=>{g.font='800 '+s+'px system-ui';g.textAlign=a||'center';g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(t,x,y);g.fillStyle=c;g.fillText(t,x,y)};
+const SHIRT={Farmer:'#5fa84a',Engineer:'#3f8fd2',Mechanic:'#e0872f',Medic:'#e8e8ee',Talker:'#a768c9',Soldier:'#66713f',Scout:'#c94f4f'};
+const SKIN=['#f0c29b','#c98e62','#8d5a3b','#e0a57b'],HAIR=['#2b1b12','#6b3f1f','#111','#c9a15a','#7d2f1d'];
+
+function human(x,y,p,dir,walk,gun){
+ const s=walk?Math.sin(T*9+p.id)*4:0,b=walk?Math.abs(Math.cos(T*9+p.id)):Math.sin(T*2+p.id)*.6;
+ g.save();g.translate(x,y);g.scale(dir,1);
+ box(-9,-1,18,3,'#0005',2);
+ line(-3,-13,-3-s,-1,'#2d3247',5);line(3,-13,3+s,-1,'#39405a',5);
+ box(-7,-28-b,14,17,SHIRT[p.trait],4);
+ circ(0,-35-b,7.5,SKIN[p.id%4]);
+ g.fillStyle=HAIR[p.id%5];g.beginPath();g.arc(0,-36-b,8,Math.PI*.95,Math.PI*2.05);g.fill();
+ circ(3.5,-35-b,1.3,'#111');
+ if(gun){line(0,-23-b,9,-22-b,SKIN[p.id%4],4);box(7,-26-b,16,4,'#222',1);box(9,-23-b,3,5,'#222')}
+ else line(0,-24-b,2+s,-14-b,SKIN[p.id%4],4);
+ g.restore();
+ if(p.hp<3)for(let i=0;i<3;i++)box(x-9+i*7,y-49,5,3,i<p.hp?'#ff5a5a':'#0008',1);
+}
+function zombie(x,y,i,dir,scale){
+ const s=Math.sin(T*5+i)*4,skin=['#8fae5d','#7d9c72','#a3a86a'][i%3],cloth=['#4a3b52','#3d4a4a','#5a3a30','#44415c'][i%4];
+ g.save();g.translate(x,y);g.scale(dir*(scale||1),scale||1);
+ box(-9,-1,18,3,'#0005',2);
+ line(-2,-13,-4-s,-1,'#26262e',5);line(3,-13,4+s*.6,-1,'#31313b',5);
+ g.rotate(.18);
+ box(-7,-28,14,17,cloth,3);
+ circ(3,-33+Math.sin(T*3+i),7.5,skin);
+ circ(6,-35,2,'#ffef6b');circ(6,-35,.8,'#400');box(3,-31,6,2,'#3a1010');
+ line(0,-24,15,-23+s*.4,skin,4);line(-1,-21,13,-18-s*.4,skin,4);
+ g.restore();
+}
+
+function scenery(){
+ const horde=S.day%7===0;
+ const gr=g.createLinearGradient(0,0,0,SKY);
+ gr.addColorStop(0,night?'#070a1c':horde?'#3a1520':'#2c4470');gr.addColorStop(1,night?'#23204a':horde?'#c0502c':'#e59a68');
+ box(0,-600,VW,SKY+600,gr);
+ circ(320,62,24,night?'#e9ecff':'#ffd58a');if(night){circ(331,55,22,'#0d1028');for(let i=0;i<40;i++)box((i*97)%VW,(i*53)%130,1.5,1.5,'#fff9')}
+ for(let i=0;i<5;i++){const x=((i*110+T*5)%520)-70,y=40+(i*31)%70;g.globalAlpha=.18;circ(x,y,17,'#fff');circ(x+20,y+4,13,'#fff');circ(x-18,y+6,11,'#fff');g.globalAlpha=1}
+ for(const[layer,c,base]of[[0,night?'#14142e':'#584a6a',150],[1,night?'#0b0b1c':'#342c44',185]])
+  for(let i=0;i<9;i++){const w=34+(i*13+layer*9)%24,x=i*47-20+layer*17,h=30+((i*37+layer*29)%70);box(x,base-h+20,w,h+80,c);g.fillStyle=c;g.beginPath();g.moveTo(x,base-h+21);g.lineTo(x+w*.3,base-h+8);g.lineTo(x+w*.55,base-h+21);g.fill();
+   if(layer)for(let k=0;k<3;k++)if((i+k)%3===0)box(x+6+k*9,base-h+32+k*11,4,6,'#ffcf6b99')}
+ line(30,SKY-20,30,SKY-62,'#1b1420',5);line(30,SKY-45,16,SKY-60,'#1b1420',3);line(30,SKY-52,42,SKY-68,'#1b1420',3);
+ box(0,SKY-22,VW,22,'#4b3a2a');box(0,SKY-22,VW,5,'#6d6a35');
+}
+function hatch(){
+ const max=10+S.gate*10,x=VW/2,y=SKY-20;
+ box(x-38,y-52,76,52,'#6e6560',6);box(x-44,y-60,88,12,'#8a807a',3);
+ box(x-22,y-40,44,40,S.gate>2?'#8fa0ad':S.gate>1?'#7b6a55':'#7a4b2a',4);
+ for(let i=0;i<S.gate+1&&i<5;i++)line(x-20,y-34+i*8,x+20,y-34+i*8,'#3a2a1c',3);
+ circ(x+12,y-19,3,'#e8c56a');
+ box(x-36,y-76,72,8,'#000a',4);box(x-34,y-74,68*Math.max(0,Math.min(1,S.ghp/max)),4,S.ghp/max>.4?'#7ddc6a':'#ff5a4d',2);
+ label('HATCH Lv'+S.gate,x,y-81,10,'#ffe2b8');
+}
+const slot=i=>({x:11+(i%COLS)*(RW+6),y:SKY+16+(i/COLS|0)*(RH+8)});
+
+const TINT={bunk:'#5b4a63',farm:'#3f5c3a',water:'#2f5064',gen:'#63502c',work:'#64402c',clinic:'#4f6668',radio:'#453f6b'};
+function interior(k,x,y,i){
+ const f=y+RH-9;
+ box(x,y,RW,RH,'#1a120d',9);box(x+4,y+4,RW-8,RH-8,TINT[k],6);
+ for(let n=1;n<5;n++)line(x+n*36,y+6,x+n*36,f,'#0002',2);
+ box(x+4,f,RW-8,5,'#2a1c13');
+ line(x+RW/2,y+4,x+RW/2,y+14,'#111',2);circ(x+RW/2,y+17,4,'#ffe9a8');
+ const glow=g.createRadialGradient(x+RW/2,y+18,2,x+RW/2,y+18,70);glow.addColorStop(0,'#ffe9a833');glow.addColorStop(1,'#ffe9a800');box(x+4,y+4,RW-8,RH-8,glow,6);
+ if(k==='bunk')for(const bx of[10,118])for(const by of[50,78]){box(x+bx,y+by+10,52,5,'#2e2018');box(x+bx+2,y+by+3,48,8,'#b9a3c4',3);box(x+bx+3,y+by,13,7,'#eee',3);line(x+bx+1,y+by,x+bx+1,f,'#2e2018',3)}
+ if(k==='farm')for(let n=0;n<4;n++){const px=x+14+n*42;box(px,f-14,30,14,'#7a4b2a',2);for(let l=0;l<3;l++){const sw=Math.sin(T*2+n+l)*1.5,h=16+(l*7+n*5)%14;line(px+6+l*9,f-14,px+6+l*9+sw,f-14-h,'#7fd05a',3);circ(px+6+l*9+sw,f-14-h,4,l%2?'#9be36b':'#e8604c')}box(px,y+30,30,4,'#d98cff')}
+ if(k==='water')for(const[n,px]of[[0,16],[1,122]]){box(x+px,y+34,42,f-y-34,'#8ea4b0',10);const lv=30+Math.sin(T+n)*7;box(x+px+6,f-lv-8,30,lv,'#48c0ee',5);for(let b=0;b<3;b++)circ(x+px+12+b*9,f-8-(T*18+b*13+n*7)%lv,2,'#d8f6ff');line(x+px+42,y+46,x+px+(n?-20:66),y+46,'#8ea4b0',5)}
+ if(k==='gen'){box(x+46,f-44,88,44,'#c99a2e',6);box(x+54,f-36,30,28,'#3a3026',4);g.save();g.translate(x+110,f-22);g.rotate(T*6);circ(0,0,17,'#4b4f57');for(let n=0;n<4;n++){g.rotate(1.57);line(0,0,0,-15,'#c9ced6',4)}g.restore();for(let n=0;n<3;n++)circ(x+60+n*9,f-30,3,Math.sin(T*5+n*2)>0?'#7dff7d':'#245a24');line(x+90,f-44,x+90,y+4,'#222',4)}
+ if(k==='work'){box(x+14,f-26,70,6,'#b07a45');line(x+20,f-20,x+20,f,'#6b4527',5);line(x+78,f-20,x+78,f,'#6b4527',5);box(x+32,f-36,18,10,'#8b929c',2);box(x+114,y+32,52,34,'#3a2a20',3);line(x+124,y+38,x+124,y+60,'#c9ced6',4);line(x+140,y+40,x+154,y+58,'#c9ced6',4);box(x+136,f-24,34,24,'#7b6a3c',3);if(Math.sin(T*3+i)>.6)for(let n=0;n<5;n++)circ(x+44+Math.sin(T*30+n)*11,f-40-Math.abs(Math.cos(T*23+n))*9,1.5,'#ffd23f')}
+ if(k==='clinic'){box(x+104,f-22,62,9,'#eef',4);line(x+110,f-14,x+110,f,'#889',4);line(x+160,f-14,x+160,f,'#889',4);box(x+18,y+34,34,34,'#eee',5);box(x+31,y+39,8,24,'#d93b3b');box(x+23,y+47,24,8,'#d93b3b');line(x+100,y+40,x+100,f,'#99a',2);box(x+94,y+36,12,16,'#9fe0ee',3)}
+ if(k==='radio'){box(x+40,f-34,86,34,'#2f3442',5);box(x+48,f-28,40,14,'#10261a',2);g.strokeStyle='#6dff9a';g.lineWidth=1.5;g.beginPath();for(let n=0;n<=36;n+=3)g.lineTo(x+50+n,f-21+Math.sin(T*9+n)*4);g.stroke();circ(x+104,f-21,7,'#aab');line(x+150,f,x+150,y+32,'#99a',3);for(let n=1;n<4;n++){g.strokeStyle=`rgba(120,220,255,${1-((T+n/3)%1)})`;g.beginPath();g.arc(x+150,y+32,((T+n/3)%1)*22,0,7);g.stroke()}}
+}
+const staffOf=k=>S.people.filter(p=>p.job===k);
+function roomPeople(){
+ const out=S.rooms.map(()=>[]),seen={};
+ for(const p of S.people){
+  if(p.job==='guard'||p.job==='scav')continue;
+  let i;
+  if(p.job==='rest'){const b=S.rooms.map((r,n)=>r==='bunk'?n:-1).filter(n=>n>=0);i=b.length?b[p.id%b.length]:0}
+  else{const all=S.rooms.map((r,n)=>r===p.job?n:-1).filter(n=>n>=0);if(!all.length){p.job='rest';continue}seen[p.job]=seen[p.job]||0;i=all[Math.floor(seen[p.job]++/ROOMS[p.job][3])%all.length]}
+  out[i].push(p);
+ }
+ return out;
+}
+function world(){
+ g.save();g.translate(0,-cam);
+ scenery();
+ const bottom=Math.max(cam+VH,slot(17).y+RH+40);
+ box(0,SKY,VW,bottom-SKY,'#3b281b');
+ for(let i=0;i<240;i++){const x=(i*137)%VW,y=SKY+((i*211)%1300);if(y<bottom)circ(x,y,1+(i%4),i%3?'#4a3424':'#2c1d13')}
+ for(let y=SKY+12;y<slot(8).y+RH;y+=14){line(VW/2-6,y,VW/2+6,y,'#8a6a44',2)}
+ const inside=roomPeople();
+ S.rooms.forEach((k,i)=>{
+  const{x,y}=slot(i),r=ROOMS[k];interior(k,x,y,i);
+  inside[i].forEach((p,n)=>{const ph=T*(p.job==='rest'?.25:.55)+p.id*2.1+n,px=x+24+(Math.sin(ph)+1)/2*(RW-48);human(px,y+RH-9,p,Math.cos(ph)>0?1:-1,Math.abs(Math.cos(ph))>.25)});
+  box(x+8,y+8,r[1].length*7+14,17,'#000a',8);label(r[1].toUpperCase(),x+15,y+20,10,'#fff','left');
+  if(r[3]){const n=inside[i].length;box(x+RW-40,y+8,32,17,n?'#2d7a3a':'#b23b2e',8);label(n+'/'+r[3],x+RW-24,y+20,11,'#fff')}
+ });
+ if(S.rooms.length<18){const{x,y}=slot(S.rooms.length),ok=S.scrap>=digCost();g.setLineDash([7,6]);g.strokeStyle=ok?'#ffcf6b':'#8a6a4a';g.lineWidth=2.5;g.beginPath();g.roundRect(x+2,y+2,RW-4,RH-4,9);g.stroke();g.setLineDash([]);
+  g.save();g.translate(x+RW/2,y+44);g.rotate(ok?Math.sin(T*4)*.35:0);line(0,18,0,-12,'#a9774a',5);g.strokeStyle='#c9ced6';g.lineWidth=6;g.beginPath();g.arc(0,8,21,Math.PI*1.25,Math.PI*1.75);g.stroke();g.restore();
+  label('DIG ROOM · '+digCost()+' scrap',x+RW/2,y+90,12,ok?'#ffcf6b':'#b89a7a')}
+ hatch();
+ const gy=SKY-20,guards=staffOf('guard');
+ guards.forEach((p,n)=>{const left=n%2===0,x=VW/2+(left?-1:1)*(54+(n/2|0)*22);human(x,gy,p,left?-1:1,false,true);
+  if(night&&night.t<night.len-.8&&S.ammo>=0&&Math.sin(T*17+n*2)>.85){const d=left?-1:1;circ(x+d*25,gy-24,5,'#ffe06b');line(x+d*28,gy-24,x+d*(70+n*9),gy-21,'#fff3b0',1.5);if(Math.random()<.35)tone(130,.07,'square',.04,50)}});
+ if(!night){
+  staffOf('scav').forEach((p,n)=>{const ph=(T*.07+n*.23+p.id*.11)%1,back=ph>.5,x=VW/2+50+(back?1-ph:ph)*2*130;human(x,SKY-4,p,back?-1:1,true)});
+  const n=Math.min(9,2+(threat(S.day)/3|0));for(let i=0;i<n;i++){const left=i%2===0,drift=Math.sin(T*.35+i*1.7)*14,x=left?16+(i*19)%80+drift:VW-18-(i*23)%80+drift;zombie(x,SKY-4-(i%3)*5,i,left?1:-1)}
+ }else{
+  const prog=night.t;
+  for(let i=0;i<night.n;i++){const left=i%2===0,start=30+(i%9)*22+(i/9|0)*40,x=Math.max(-10,0)+0,dist=Math.max(36+(i%5)*13,VW/2+start-prog*95);
+   const fallAt=1.2+i*(2.4/Math.max(1,night.kills)),falls=i<night.kills&&prog>fallAt;const lunge=dist<50+(i%5)*13?Math.max(0,Math.sin(T*8+i))*8:0;const zx=VW/2+(left?-1:1)*(dist-lunge);
+   if(falls){const k=Math.min(1,(prog-fallAt)*3);g.save();g.translate(zx,gy);g.rotate((left?-1:1)*k*1.55);g.globalAlpha=1-Math.max(0,prog-fallAt-.8);if(g.globalAlpha>0)zombie(0,0,i,left?1:-1);g.restore();g.globalAlpha=1;if(k<.5)for(let n=0;n<5;n++)circ(zx+Math.sin(n*7+i)*k*30,gy-24-Math.cos(n*3+i)*k*26,2.2,'#9b1c1c')}else zombie(zx,gy+(i%3)*3,i,left?1:-1,i%11===10?1.4:1)}
+ }
+ for(const p of parts){circ(p.x,p.y,2.5,p.c);p.x+=p.vx;p.y+=p.vy;p.vy+=.18;p.l--}parts=parts.filter(p=>p.l>0);
+ g.restore();
+}
+function frameLoop(ms){
+ const dt=Math.min(.05,ms/1000-T);T=ms/1000;
+ if(night){night.t+=dt;cam*=.85;
+  if(night.dmg&&night.t>2.2&&night.t<night.len-.5&&Math.random()<.12){for(let i=0;i<8;i++)parts.push({x:VW/2+(Math.random()-.5)*60,y:SKY-40,vx:(Math.random()-.5)*5,vy:-Math.random()*4,l:28,c:'#d8a060'});tone(80,.15,'sawtooth',.07,40)}}
+ g.clearRect(0,0,VW,VH);
+ g.save();if(night&&night.dmg&&night.t>2.2&&night.t<night.len-.6)g.translate((Math.random()-.5)*5,(Math.random()-.5)*5);world();g.restore();
+ if(night){label(night.horde?'THE HORDE IS HERE':'NIGHT '+night.day,VW/2,34,22,night.horde?'#ff6257':'#e9ecff');label('Zombies '+night.a+'  vs  Defense '+night.d,VW/2,54,13,'#ffe2b8');label('tap to skip',VW/2,VH-12,11,'#ffffff99');
+  if(night.t>=night.len){const done=night.done;night=null;parts=[];$('bar').style.visibility='';done()}}
+ requestAnimationFrame(frameLoop);
+}
+function playNight(a,d,horde,done){
+ cam=0;$('bar').style.visibility='hidden';
+ const n=Math.min(36,5+a);
+ night={t:0,len:5,a,d,horde,day:S.day-1,n,kills:Math.round(n*Math.min(1,d/a)),dmg:a>d,done};
+ tone(220,.9,'sawtooth',.06,70);
+}
+
+/* input */
+let down=null;
+const toWorld=e=>{const r=cv.getBoundingClientRect(),s=VW/r.width;return{x:(e.clientX-r.left)*s,y:(e.clientY-r.top)*s}};
+const maxCam=()=>Math.max(0,slot(Math.min(17,S.rooms.length)).y+RH+20-VH);
+const scrollTo_=v=>cam=Math.max(0,Math.min(maxCam(),v));
+cv.onpointerdown=e=>{const p=toWorld(e);down={y:p.y,cam,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}};
+cv.onpointermove=e=>{if(!down||night)return;const p=toWorld(e);if(Math.abs(p.y-down.y)>7)down.moved=true;if(down.moved)scrollTo_(down.cam+down.y-p.y)};
+cv.onpointerup=e=>{if(!down)return;const moved=down.moved;down=null;if(night){night.t=night.len;return}if(moved)return;
+ const p=toWorld(e),y=p.y+cam;tone(520,.06,'triangle',.05,760);
+ if(y<SKY){if(Math.abs(p.x-VW/2)<50)hatchSheet();else peopleSheet();return}
+ for(let i=0;i<=S.rooms.length&&i<18;i++){const r=slot(i);if(p.x>=r.x&&p.x<=r.x+RW&&y>=r.y&&y<=r.y+RH){i===S.rooms.length?build():roomSheet(S.rooms[i]);return}}};
+cv.onpointercancel=()=>down=null;
+cv.onwheel=e=>{if(!night)scrollTo_(cam+e.deltaY*.5)};
+
+/* sheets */
+function el(tag,html,fn,off,cls){const b=document.createElement(tag);b.innerHTML=html;if(fn)b.onclick=fn;if(off)b.disabled=true;if(cls)b.className=cls;return b}
+const JOB={rest:'Resting',guard:'Guarding',scav:'Scavenging'};
+const jobName=j=>JOB[j]||ROOMS[j][1];
+const BEST={farm:'growing',water:'filtering',work:'workshop',clinic:'clinic',radio:'radio',guard:'guarding',scav:'scavenging'};
+const who=p=>`<span><i class="dot" style="background:${SHIRT[p.trait]}"></i><b>${p.name}</b> ${'❤'.repeat(p.hp)}<br><small>${p.trait}, best at ${BEST[TRAITS[p.trait]]}</small></span>`;
+function sheet(title,fill){const redraw=()=>{modal(title,'',[['Done']]);const done=$('box').lastChild;fill((node)=>$('box').insertBefore(node,done),redraw);render()};redraw()}
+function peopleSheet(){sheet('Your people',(add,redraw)=>{
+ for(const p of S.people){const row=el('div',who(p),null,false,'row');const s=document.createElement('select');s.setAttribute('aria-label','Job for '+p.name);
+  for(const k of['rest','guard','scav',...new Set(S.rooms.filter(r=>ROOMS[r][3]))]){const o=new Option(jobName(k),k,false,p.job===k);o.disabled=p.job!==k&&staffOf(k).length>=slots(k);s.add(o)}
+  s.onchange=()=>{p.job=s.value;redraw()};row.appendChild(s);add(row)}})}
+function crew(job){sheetCrew(ROOMS[job]?ROOMS[job][1]:jobName(job),job)}
+function sheetCrew(title,job,extra){sheet(title,(add,redraw)=>{
+ if(extra)extra(add,redraw);
+ add(el('p',`Tap a person to put them on this job or take them off. ${job==='guard'||job==='rest'?'':staffOf(job).length+' of '+slots(job)+' places filled.'}`));
+ for(const p of S.people){const on=p.job===job;const row=el('div',who(p),null,false,'row');row.appendChild(el('button',on?'✔ Here':jobName(p.job),()=>{p.job=on?'rest':job;redraw()},!on&&staffOf(job).length>=slots(job),on?'on':''));add(row)}})}
+function roomSheet(k){
+ const r=ROOMS[k];
+ if(r[3])return crew(k);
+ modal(r[1],`<p>${r[2]}.</p><p>${k==='gen'?`Power used ${used()} of ${power()}.`:`Beds ${S.people.length} of ${beds()} taken.`}</p>`,[['Done']]);
+}
+function hatchSheet(){sheetCrew('Hatch and guards','guard',(add,redraw)=>{
+ const max=10+S.gate*10;
+ add(el('p',`<b>${S.ghp}</b> of ${max} hp. Defense <b>${defense()}</b> against <b>${threat(S.day)}</b> tonight.`));
+ add(el('button',`Repair +8 (8 scrap)`,()=>{S.scrap-=8;S.ghp=Math.min(max,S.ghp+8);redraw()},S.scrap<8||S.ghp>=max,'wide'));
+ add(el('button',`Upgrade hatch (${gateCost()} scrap)`,()=>{S.scrap-=gateCost();S.gate++;S.ghp+=10;tone(300,.3,'square',.05,900);redraw()},S.scrap<gateCost(),'wide'))})}
+
+function render(){
+ const n=net(),d=v=>`<i class="${v<0?'neg':'pos'}">${v>=0?'+':''}${v}</i>`;
+ $('res').innerHTML=`<div>🥫<b>${S.food}</b>${d(n.food)}</div><div>💧<b>${S.water}</b>${d(n.water)}</div><div>🔩<b>${S.scrap}</b></div><div>🔫<b>${S.ammo}</b></div>`;
+ const low=defense()<threat(S.day);
+ $('info').innerHTML=`<b>DAY ${S.day}</b><span>👥 ${S.people.length}/${beds()}</span><span class="${low?'neg':'pos'}">🛡 ${defense()} vs ${threat(S.day)}</span>`;
+ $('goal').textContent=used()>power()?'Low power. Dig a Generator.':n.food<0||n.water<0?'Dig a Grow room and a Filter, then tap them to add workers.':S.day<=30?'Self sufficient! Get ready for day 30.':'Endless mode';
+ save();
+}
+function intro(){modal('HOLLOW GROUND',"<p>The dead own the surface. You, Mara and Theo have one small bunker and a few cans.</p><p><b>Tap a room</b> to put people to work. <b>Dig</b> new rooms. <b>Tap the hatch</b> to post guards. Then face the night.</p><p>Survive 30 nights.</p>",[['Seal the hatch']])}
+$('end').onclick=()=>{if(!night)endDay()};
+$('bPeople').onclick=peopleSheet;
+$('bBuild').onclick=()=>{if(S.rooms.length<18){scrollTo_(maxCam());build()}};
+$('bGuard').onclick=hatchSheet;
+$('menu').onclick=()=>modal('Menu',`<div id="j">${S.log.map(x=>`<div>${x}</div>`).join('')||'Journal is empty.'}</div>`,[['Keep playing'],[muted?'Turn sound on':'Turn sound off',()=>{muted=!muted}],['Start a new bunker',()=>modal('Start over?','<p>Your current bunker will be lost.</p>',[['Keep playing'],['Yes, start again',()=>{fresh();cam=0;intro()}]])]]);
+try{S=JSON.parse(localStorage.getItem('hollowGround1'))}catch(e){}
+const isNew=!S||S.over;if(isNew)fresh();fit();render();if(isNew)intro();requestAnimationFrame(frameLoop);
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
