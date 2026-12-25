@@ -48,6 +48,7 @@ select{font:inherit;background:#46301f;color:inherit;border:2px solid #1a100a;bo
 #title p{letter-spacing:2px;color:#e6d5bc}
 #title button{display:block;width:260px;margin:12px auto;font-size:20px;padding:13px;text-transform:uppercase;letter-spacing:2px}
 #title button:first-child{background:linear-gradient(#ff8438,#b7320f)}
+.gear{display:flex;gap:6px;margin:-1px 0 10px}.gear button{flex:1;font-size:13px;padding:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
 .chip{background:#0e0b0b;border:1px solid #5d5048;border-radius:20px;padding:4px 10px;font-size:18px;animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.3);opacity:0}}
 body,button,select{font-family:Rajdhani,system-ui,sans-serif;font-size:16px;font-weight:700}
@@ -103,15 +104,19 @@ function fresh(){
  S.people[0].job='scav';S.people[1].job='guard';S.people[2].job='scav';
 }
 const count=r=>S.rooms.filter(x=>x===r).length;
-const beds=()=>3+count('bunk')*3;
-const power=()=>count('gen')*4, used=()=>S.rooms.filter(r=>POWERED.includes(r)).length;
+const lv=i=>S.levels&&S.levels[i]||1;
+const boost=j=>{let n=0,t=0;S.rooms.forEach((r,i)=>{if(r===j){n++;t+=1+(lv(i)-1)*.5}});return n?t/n:1};
+const beds=()=>3+S.rooms.reduce((n,r,i)=>n+(r==='bunk'?2+lv(i):0),0);
+const power=()=>S.rooms.reduce((n,r,i)=>n+(r==='gen'?2+lv(i)*2:0),0), used=()=>S.rooms.filter(r=>POWERED.includes(r)).length;
 const slots=j=>j==='guard'||j==='scav'?99:j==='rest'?99:count(j)*ROOMS[j][3];
 const skill=p=>(TRAITS[p.trait]===p.job?1.5:1)*(p.hp<2?.5:1);
-const sum=j=>S.people.filter(p=>p.job===j).reduce((n,p)=>n+skill(p),0);
+const sum=j=>S.people.filter(p=>p.job===j).reduce((n,p)=>n+skill(p),0)*boost(j);
 const eff=()=>used()>power()?power()/used():1;
 const net=()=>({food:Math.floor(sum('farm')*3*eff())-S.people.length,water:Math.floor(sum('water')*3*eff())-S.people.length});
-const defense=()=>Math.round(S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2));
-const threat=d=>Math.round((2+d*.55)*(d%7===0?1.5:1)*(d===30?1.3:1));
+const defense=()=>Math.round(S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2))+(S.ammo>0?S.people.reduce((n,p)=>n+(p.job==='guard'?(p.weapon||0)*2:0),0):0);
+const foes=d=>({runner:d>=8?Math.min(3,d/8|0):0,brute:d>=12?(d-4)/8|0:0,spitter:d>=16?(d-6)/10|0:0});
+const hurt=(p,n)=>{if(p.armor){p.armor=0;return false}p.hp-=n;return true};
+const threat=d=>foes(d).runner+Math.round((2+d*.45)*(d%7===0?1.5:1)*(d===30?1.3:1));
 const digCost=()=>12+(S.rooms.length-2)*5;
 const gateCost=()=>S.gate*30;
 const save=()=>{try{localStorage.setItem('hollowGround1',JSON.stringify(S))}catch(e){}};
@@ -137,6 +142,12 @@ const EVENTS=[
  ()=>modal('Sealed pharmacy','<p>A scout marks a locked pharmacy.</p>',[['Break in (someone may get hurt)',()=>{S.scrap+=18;const p=pick(S.people);if(Math.random()<.5){p.hp--;log(p.name+' was hurt at the pharmacy.')}S.people.forEach(q=>q.hp=Math.min(3,q.hp+1))}],['Leave it']]),
  ()=>modal('A trader','<p>A trader lowers a basket down the vent.</p>',[['15 scrap for 14 food',()=>{S.scrap-=15;S.food+=14},S.scrap<15],['15 scrap for 12 ammo',()=>{S.scrap-=15;S.ammo+=12},S.scrap<15],['No thanks']]),
  ()=>modal('Family at the door','<p>Someone with useful hands asks for shelter.</p>',[['Take them in',()=>join(),full()],['Turn them away']]),
+ ()=>modal('Infected stranger','<p>A woman with a fresh bite begs to come in. She carries a bag of medicine.</p>',[['Take her in and heal everyone (30% one of yours is hurt)',()=>{S.people.forEach(q=>q.hp=Math.min(3,q.hp+1));if(Math.random()<.3){const p=pick(S.people);hurt(p,2);log(p.name+' was attacked in the night.')}}],['Take the bag, send her away (+10 scrap)',()=>S.scrap+=10],['Keep the hatch shut']]),
+ ()=>modal('Collapsed tunnel','<p>Voices under the rubble next door.</p>',[['Spend 20 scrap to dig them out',()=>{S.scrap-=20;join()},S.scrap<20||full()],['It is too risky']]),
+ ()=>modal('Fuel tanker','<p>A tanker is stuck two streets away, surrounded.</p>',[['Raid it (+35 scrap, someone gets hurt)',()=>{S.scrap+=35;hurt(pick(S.people),1)}],['Leave it']]),
+ ()=>modal('Spoiled stores','<p>Mould is spreading through the cans.</p>',[['Throw out a third of the food',()=>S.food=Math.floor(S.food*2/3)],['Eat it anyway (someone falls sick)',()=>{pick(S.people).hp--}]]),
+ ()=>modal('Ammo for food','<p>A passing convoy is hungry and well armed.</p>',[['12 food for 20 ammo',()=>{S.food-=12;S.ammo+=20},S.food<12],['No deal']]),
+ ()=>modal('Restless bunker','<p>Your people are exhausted and arguing.</p>',[['Hold a feast (10 food, everyone heals 1)',()=>{S.food-=10;S.people.forEach(q=>q.hp=Math.min(3,q.hp+1))},S.food<10],['Tell them to get back to work']]),
  ()=>modal('Burst pipe','<p>Water is flooding the lower floor.</p>',[['Spend 10 scrap to fix it',()=>S.scrap-=10,S.scrap<10],['Lose 8 water',()=>S.water=Math.max(0,S.water-8)]])
 ];
 
@@ -148,18 +159,19 @@ function endDay(){
  for(const p of S.people.filter(p=>p.job==='scav')){
   const k=skill(p),sc=Math.round(rnd(7,13)*k),fd=Math.round(rnd(0,4)*k);S.scrap+=sc;S.food+=fd;
   out.push(`${p.name} scavenged ${sc} scrap and ${fd} food.`);
-  if(Math.random()<(p.trait==='Scout'?.06:.14)){p.hp--;out.push(`<span class="neg">${p.name} was bitten at but escaped, hurt.</span>`)}
+  if(Math.random()<(p.trait==='Scout'?.06:.14)){out.push(hurt(p,1)?`<span class="neg">${p.name} was bitten at but escaped, hurt.</span>`:`${p.name}'s armour took a bite and broke.`)}
   if(Math.random()<.07&&!full())out.push(`${p.name} brought back ${join().name}.`);
  }
  if(sum('radio')&&!full()&&Math.random()<.3*sum('radio')*eff())out.push(`The radio guided ${join().name} to your hatch.`);
  let heal=Math.round(sum('clinic')*2*eff());
  for(const p of S.people){if(p.hp<3&&Math.random()<(p.job==='rest'?.8:.15))p.hp++;if(heal&&p.hp<3){p.hp++;heal--}}
  for(const r of ['food','water'])if(S[r]<0){S[r]=0;pick(S.people).hp--;pick(S.people).hp--;out.push(`<span class="neg">Not enough ${r}. People are getting weak.</span>`)}
- const t=threat(S.day),d=defense();
+ const t=threat(S.day),d=defense(),kinds=foes(S.day);
+ for(let i=0;i<kinds.spitter;i++){const gs=S.people.filter(p=>p.job==='guard');if(gs.length&&Math.random()<.15){const p=pick(gs);out.push(hurt(p,1)?`<span class="neg">A spitter burned ${p.name}.</span>`:`${p.name}'s armour soaked up spitter acid and broke.`)}}
  S.ammo=Math.max(0,S.ammo-Math.ceil(Math.min(sum('guard'),t/4)));
  if(t>d){
-  const dmg=t-d;S.ghp-=dmg;out.push(`<span class="neg">Night attack ${t} beat your defense ${d}. The hatch took ${dmg} damage.</span>`);
-  if(S.ghp<=0){S.ghp=6;const hit=1+(dmg/5|0);for(let i=0;i<hit;i++)pick(S.people).hp-=2;out.push('<span class="neg">The dead broke in!</span>')}
+  const dmg=t-d+kinds.brute;S.ghp-=dmg;out.push(`<span class="neg">Night attack ${t} beat your defense ${d}. The hatch took ${dmg} damage.</span>`);
+  if(S.ghp<=0){S.ghp=6;const hit=1+(dmg/5|0);for(let i=0;i<hit;i++)hurt(pick(S.people),2);out.push('<span class="neg">The dead broke in!</span>')}
  }else out.push(`<span class="pos">Night attack ${t}, your defense ${d}. The hatch held.</span>`);
  const dead=S.people.filter(p=>p.hp<=0);dead.forEach(p=>{out.push(`<span class="neg">${p.name} did not make it.</span>`);log(p.name+' died.')});
  S.people=S.people.filter(p=>p.hp>0);
@@ -168,7 +180,7 @@ function endDay(){
  save();render();playNight(t,d,night%7===0,()=>modal(night%7===0?'Horde night '+night:'Night '+night,out.map(x=>`<p>${x}</p>`).join(''),[['Morning comes',()=>{
   if(night===30&&!S.seen.win){S.seen.win=1;const cure=count('clinic')&&count('radio');modal(cure?'You broadcast the cure':'You outlasted the Great Horde',`<p>${cure?'Dr. Ines finishes the formula and your radio sends it to every bunker still listening. The world has a chance.':'The hatch held, but without both a Clinic and a Radio the cure stays buried. Maybe another run.'}</p><p>You saved ${S.people.length} people. Keep playing to see how long the hollow lasts.</p>`)}
   else if(STORY[S.day])STORY[S.day]();
-  else if(S.day>3&&Math.random()<.3)pick(EVENTS)();
+  else if(S.day>3&&Math.random()<.35)pick(EVENTS)();
  }]]));
 }
 
@@ -378,7 +390,9 @@ function world(){
  S.rooms.forEach((k,i)=>{
   const{x,y}=slot(i),r=ROOMS[k];interior(k,x,y,i);
   inside[i].forEach((p,n)=>{const ph=T*(p.job==='rest'?.25:.55)+p.id*2.1+n,px=x+24+(Math.sin(ph)+1)/2*(RW-48);human(px,y+RH-9,p,Math.cos(ph)>0?1:-1,Math.abs(Math.cos(ph))>.25)});
-  g.font='700 12px Rajdhani,system-ui';const tw=g.measureText(r[1].toUpperCase()).width;panel(x+8,y+7,tw+16,18,'#0e0b0ee0',5,1);box(x+8,y+7,3,18,LAMP[k],1.5);label(r[1].toUpperCase(),x+17,y+20,12,'#fff4e0','left');
+  g.font='700 12px Rajdhani,system-ui';const tw=g.measureText(r[1].toUpperCase()).width;panel(x+8,y+7,tw+16,18,'#0e0b0ee0',5,1);
+  for(let n=1;n<lv(i);n++){const sx=x+14+(n-1)*13,sy=y+34;shape([[sx,sy-6],[sx+5,sy],[sx,sy+6],[sx-5,sy]],'#ffd66e',1.4)}
+  if(lv(i)>1){g.strokeStyle=lv(i)>2?'#ffd66e':'#cfd8e6';g.lineWidth=2;g.beginPath();g.roundRect(x+3,y+3,RW-6,RH-6,8);g.stroke()}box(x+8,y+7,3,18,LAMP[k],1.5);label(r[1].toUpperCase(),x+17,y+20,12,'#fff4e0','left');
   if(r[3]){const n=inside[i].length;panel(x+RW-42,y+7,34,18,n?lg(0,y+7,0,y+25,'#5fbf62','#246a30'):lg(0,y+7,0,y+25,'#e8624a','#8a2318'),9,1.4);label(n+'/'+r[3],x+RW-25,y+20,12,'#fff')}
  });
  if(S.rooms.length<18){const{x,y}=slot(S.rooms.length),ok=S.scrap>=digCost();g.setLineDash([7,6]);g.strokeStyle=ok?'#ffcf6b':'#8a6a4a';g.lineWidth=2.5;g.beginPath();g.roundRect(x+2,y+2,RW-4,RH-4,9);g.stroke();g.setLineDash([]);
@@ -393,10 +407,12 @@ function world(){
   const n=Math.min(9,2+(threat(S.day)/3|0));for(let i=0;i<n;i++){const left=i%2===0,drift=Math.sin(T*.35+i*1.7)*14,x=left?16+(i*19)%80+drift:VW-18-(i*23)%80+drift;zombie(x,SKY-4-(i%3)*5,i,left?1:-1)}
  }else{
   const prog=night.t;
-  for(let i=0;i<night.n;i++){const left=i%2===0,start=30+(i%9)*22+(i/9|0)*40,x=Math.max(-10,0)+0,dist=Math.max(36+(i%5)*13,VW/2+start-prog*95);
+  for(let i=0;i<night.n;i++){const left=i%2===0,start=30+(i%9)*22+(i/9|0)*40,x=Math.max(-10,0)+0,k=night.kinds,type=i<k.brute?'brute':i<k.brute+k.runner?'runner':i<k.brute+k.runner+k.spitter?'spitter':'',dist=Math.max(type==='spitter'?105:36+(i%5)*13,VW/2+start-prog*(type==='runner'?170:type==='brute'?70:95));
    const fallAt=1.2+i*(2.4/Math.max(1,night.kills)),falls=i<night.kills&&prog>fallAt;const lunge=dist<50+(i%5)*13?Math.max(0,Math.sin(T*8+i))*8:0;const zx=VW/2+(left?-1:1)*(dist-lunge);
    if(falls&&!night.fallen[i]){night.fallen[i]=1;float(night.kills>i&&i%5===4?'HEADSHOT':'DOWN',zx,gy-44,'#ffd257',13);groan();for(let n=0;n<10;n++)parts.push({x:zx,y:gy-24,vx:(Math.random()-.5)*4,vy:-Math.random()*3,l:24,c:n%3?'#8e1a1a':'#c23a2a'})}
-   if(falls){const k=Math.min(1,(prog-fallAt)*3);g.save();g.translate(zx,gy);g.rotate((left?-1:1)*k*1.55);g.globalAlpha=1-Math.max(0,prog-fallAt-.8);if(g.globalAlpha>0)zombie(0,0,i,left?1:-1);g.restore();g.globalAlpha=1;if(k<.5)for(let n=0;n<5;n++)circ(zx+Math.sin(n*7+i)*k*30,gy-24-Math.cos(n*3+i)*k*26,2.2,'#9b1c1c')}else zombie(zx,gy+(i%3)*3,i,left?1:-1,i%11===10?1.4:1)}
+   if(falls){const k=Math.min(1,(prog-fallAt)*3);g.save();g.translate(zx,gy);g.rotate((left?-1:1)*k*1.55);g.globalAlpha=1-Math.max(0,prog-fallAt-.8);if(g.globalAlpha>0)zombie(0,0,i,left?1:-1);g.restore();g.globalAlpha=1;if(k<.5)for(let n=0;n<5;n++)circ(zx+Math.sin(n*7+i)*k*30,gy-24-Math.cos(n*3+i)*k*26,2.2,'#9b1c1c')}else {zombie(zx,gy+(i%3)*3,i,left?1:-1,type==='brute'?1.55:type==='runner'?.88:1);
+    if(type==='spitter'){circ(zx,gy-30,5,'#9dff4d66');if(dist<=106){const u=(prog*1.3+i*.3)%1,px=zx+(left?1:-1)*u*(dist-45),py=gy-32-Math.sin(u*Math.PI)*30;circ(px,py,4,'#a6ff3d');circ(px-(left?5:-5),py+2,2,'#6ccf1f')}}
+    if(type)label(type.toUpperCase(),zx,gy-(type==='brute'?72:52),10,type==='spitter'?'#b6ff6a':'#ff9a7a')}}
  }
  if(!night){g.fillStyle=lg(0,SKY-60,0,SKY-16,'#0000','#c9a0b022');g.fillRect(0,SKY-60,VW,44)}
  for(const q of floats){g.globalAlpha=Math.min(1,q.l/25);label(q.t,q.x,q.y,q.s,q.c);q.y-=.55;q.l--}g.globalAlpha=1;floats=floats.filter(q=>q.l>0);
@@ -418,7 +434,8 @@ function frameLoop(ms){
 function playNight(a,d,horde,done){
  cam=0;$('bar').style.visibility='hidden';
  const n=Math.min(36,5+a);
- night={fallen:{},t:0,len:5,a,d,horde,day:S.day-1,n,kills:Math.round(n*Math.min(1,d/a)),dmg:a>d,done};
+ const kinds=foes(S.day-1);
+ night={kinds,fallen:{},t:0,len:5,a,d,horde,day:S.day-1,n,kills:Math.round(n*Math.min(1,d/a)),dmg:a>d,done};
  tone(220,.9,'sawtooth',.06,70);
 }
 
@@ -471,7 +488,11 @@ function sheet(title,fill){const redraw=()=>{modal(title,'',[['Done']]);const do
 function peopleSheet(){sheet('Your people',(add,redraw)=>{
  for(const p of S.people){const row=el('div',who(p),null,false,'row');const s=document.createElement('select');s.setAttribute('aria-label','Job for '+p.name);
   for(const k of['rest','guard','scav',...new Set(S.rooms.filter(r=>ROOMS[r][3]))]){const o=new Option(jobName(k),k,false,p.job===k);o.disabled=p.job!==k&&staffOf(k).length>=slots(k);s.add(o)}
-  s.onchange=()=>{p.job=s.value;redraw()};row.appendChild(s);add(row)}})}
+  s.onchange=()=>{p.job=s.value;redraw()};row.appendChild(s);add(row);
+  const gear=el('div','',null,false,'gear'),w=p.weapon||0;
+  gear.appendChild(el('button',w<2?`${WEAPONS[w]} &rsaquo; ${WEAPONS[w+1]} (${25*(w+1)})`:WEAPONS[2],()=>{S.scrap-=25*(w+1);p.weapon=w+1;redraw()},w>=2||S.scrap<25*(w+1)));
+  gear.appendChild(el('button',p.armor?'Armoured':'Buy armour (20)',()=>{S.scrap-=20;p.armor=1;redraw()},!!p.armor||S.scrap<20));add(gear)}
+ add(el('p',`Scrap: <b>${S.scrap}</b>. Better weapons add defense when that person guards. Armour blocks one injury.`))})}
 function crew(job){sheetCrew(ROOMS[job]?ROOMS[job][1]:jobName(job),job)}
 function sheetCrew(title,job,extra){sheet(title,(add,redraw)=>{
  if(extra)extra(add,redraw);
@@ -479,16 +500,26 @@ function sheetCrew(title,job,extra){sheet(title,(add,redraw)=>{
  for(const p of S.people){const on=p.job===job;const row=el('div',who(p),null,false,'row');row.appendChild(el('button',on?ic('check',16)+' Here':jobName(p.job),()=>{p.job=on?'rest':job;redraw()},!on&&staffOf(job).length>=slots(job),on?'on':''));add(row)}})}
 function roomSheet(k){
  const r=ROOMS[k];
- if(r[3])return crew(k);
- modal(r[1],`<p>${r[2]}.</p><p>${k==='gen'?`Power used ${used()} of ${power()}.`:`Beds ${S.people.length} of ${beds()} taken.`}</p>`,[['Done']]);
+ if(r[3])return sheetCrew(r[1],k,(add,redraw)=>add(upgradeButton(k,redraw)));
+ sheet(r[1],(add,redraw)=>{add(el('p',`${k==='gen'?`Power used <b>${used()}</b> of ${power()}.`:`Beds <b>${S.people.length}</b> of ${beds()} taken.`}`));add(upgradeButton(k,redraw))});
 }
 function hatchSheet(){sheetCrew('Hatch and guards','guard',(add,redraw)=>{
  const max=10+S.gate*10;
  add(el('p',`<b>${S.ghp}</b> of ${max} hp. Defense <b>${defense()}</b> against <b>${threat(S.day)}</b> tonight.`));
+ const f=foes(S.day),list=[['runner','Runners add to the attack'],['brute','Brutes hit a breached hatch harder'],['spitter','Spitters can burn guards']].filter(x=>f[x[0]]).map(x=>`<b>${f[x[0]]} ${x[0]}${f[x[0]]>1?'s':''}</b>. ${x[1]}.`);
+ add(el('p',list.length?list.join('<br>'):'Only shamblers tonight.'));
  add(el('button',`Repair +8 (8 scrap)`,()=>{S.scrap-=8;S.ghp=Math.min(max,S.ghp+8);redraw()},S.scrap<8||S.ghp>=max,'wide'));
  add(el('button',`Upgrade hatch (${gateCost()} scrap)`,()=>{S.scrap-=gateCost();S.gate++;S.ghp+=10;tone(300,.3,'square',.05,900);redraw()},S.scrap<gateCost(),'wide'))})}
 
+function bury(){S.people.filter(p=>p.hp<=0).forEach(p=>log(p.name+' died.'));S.people=S.people.filter(p=>p.hp>0);if(!S.people.length){S.over=true;setTimeout(()=>modal('The hollow is silent','<p>Everyone was lost.</p>',[['Try again',()=>fresh()]]),0)}}
+const WEAPONS=['Pipe pistol','Rifle','Heavy rifle'];
+function upgradeButton(k,redraw){
+ const i=S.rooms.indexOf(k);let best=i;S.rooms.forEach((r,n)=>{if(r===k&&lv(n)<lv(best))best=n});const l=lv(best),cost=25*l;
+ if(l>=3)return el('p',`<b>${ROOMS[k][1]}</b> is at top level.`);
+ return el('button',`Upgrade to level ${l+1} (${cost} scrap)<br><small>${k==='bunk'?'+1 bed':k==='gen'?'+2 power':'+50% output'}</small>`,()=>{S.scrap-=cost;S.levels=S.levels||[];S.levels[best]=l+1;const r=slot(best);float('LEVEL '+(l+1),r.x+RW/2,r.y+60,'#ffd66e',20);chime();redraw()},S.scrap<cost,'wide');
+}
 function render(){
+ bury();
  if(lastRooms!==null&&S.rooms.length>lastRooms){const r=slot(S.rooms.length-1);cam=Math.max(0,Math.min(r.y+RH+20-VH,r.y));for(let i=0;i<40;i++)parts.push({x:r.x+Math.random()*RW,y:r.y+RH-12,vx:(Math.random()-.5)*4,vy:-Math.random()*5,l:34,c:i%2?'#c59a6a':'#7a5638'});float('NEW ROOM',r.x+RW/2,r.y+60,'#ffcf6b',20);noise(.5,900,.2);setTimeout(chime,200)}
  lastRooms=S.rooms.length;coach();
  const n=net(),d=v=>`<i class="${v<0?'neg':'pos'}">${v>=0?'+':''}${v}</i>`;
