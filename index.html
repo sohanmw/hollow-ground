@@ -40,6 +40,16 @@ button:disabled{opacity:.4;cursor:default}
 .dot{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:5px}
 select{font:inherit;background:#46301f;color:inherit;border:2px solid #1a100a;border-radius:10px;padding:7px;max-width:140px}
 #j{color:#cbb9a2;font-size:13px}
+#coach{display:none;position:absolute;left:10px;right:10px;bottom:10px;align-items:center;justify-content:space-between;gap:10px;background:#171212f2;border:2px solid #ffd66e;border-radius:12px;padding:8px 12px}
+#coach b{color:#ffd66e;font-size:12px;letter-spacing:2px}#coach button{font-size:13px;padding:5px 10px}
+.pulse{animation:pulse 1s infinite alternate}@keyframes pulse{to{filter:brightness(1.4);box-shadow:0 0 22px #ffd66e}}
+#title{display:none;position:fixed;inset:0;z-index:4;flex-direction:column;justify-content:space-between;align-items:center;padding:12vh 24px 8vh;box-sizing:border-box;background:linear-gradient(#0a0814f2,#1a0f16aa 55%,#0a0807f5);text-align:center}
+#title h1{margin:0;font-size:68px;line-height:.92;letter-spacing:6px;color:#ffb454;text-shadow:0 3px 0 #8a2e0c,0 8px 24px #000,0 0 40px #ff6a2a66}
+#title p{letter-spacing:2px;color:#e6d5bc}
+#title button{display:block;width:260px;margin:12px auto;font-size:20px;padding:13px;text-transform:uppercase;letter-spacing:2px}
+#title button:first-child{background:linear-gradient(#ff8438,#b7320f)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
+.chip{background:#0e0b0b;border:1px solid #5d5048;border-radius:20px;padding:4px 10px;font-size:18px;animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.3);opacity:0}}
 body,button,select{font-family:Rajdhani,system-ui,sans-serif;font-size:16px;font-weight:700}
 small{font-weight:500;font-size:13px;color:#cdbb9f}p{font-weight:500}
 .ic{vertical-align:-4px;filter:drop-shadow(0 1px 1px #000a)}
@@ -64,9 +74,10 @@ button{background:linear-gradient(#57504c,#302b29);border:1px solid #0d0b0a;box-
 <body>
 <div id="app">
 <div id="hud"><div id="res"></div><div id="row2"><div id="info"></div><button id="menu" aria-label="Menu" data-ic="menu" data-s="22"></button></div><div id="goal"></div></div>
-<div id="stage"><canvas id="c" aria-label="Your bunker"></canvas></div>
+<div id="stage"><canvas id="c" aria-label="Your bunker"></canvas><div id="coach"></div></div>
 <div id="bar"><button id="bPeople"><em data-ic="people"></em>People</button><button id="bBuild"><em data-ic="dig"></em>Dig</button><button id="bGuard"><em data-ic="shield"></em>Hatch</button><button id="end"><em data-ic="moon"></em>End day</button></div>
 </div>
+<div id="title"></div>
 <div id="modal"><div id="box"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -168,16 +179,24 @@ function build(){
 /* ===== 2D game layer ===== */
 const cv=$('c');let g=cv.getContext('2d');
 const VW=390,SKY=250,RW=181,RH=116,COLS=2;
-let VH=600,cam=0,T=0,night=null,parts=[];
+let VH=600,cam=0,T=0,night=null,parts=[],floats=[],lastRooms=null;
+const float=(t,x,y,c,s)=>floats.push({t,x,y,c,s:s||15,l:60});
 function fit(){const r=$('stage').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),s=r.width/VW;VH=r.height/s;cv.width=r.width*d;cv.height=r.height*d;g.setTransform(s*d,0,0,s*d,0,0)}
 addEventListener('resize',fit);
 let ac,muted=false;
 function tone(f,d,type,vol,to){if(muted||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to||f,t+d);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
 addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}});
+let noiseBuf;
+function noise(d,freq,vol){if(muted||!ac)return;if(!noiseBuf){noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const c=noiseBuf.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1}
+ const s=ac.createBufferSource(),f=ac.createBiquadFilter(),a=ac.createGain(),t=ac.currentTime;s.buffer=noiseBuf;f.type='lowpass';f.frequency.setValueAtTime(freq,t);a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f).connect(a).connect(ac.destination);s.start(t,Math.random()*.4);s.stop(t+d)}
+function pad(n,d,vol){if(muted||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type='sine';o.frequency.value=n;a.gain.setValueAtTime(.001,t);a.gain.linearRampToValueAtTime(vol,t+d*.4);a.gain.linearRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
+const groan=()=>{const n=70+Math.random()*40;tone(n,.7,'sawtooth',.02,n*.7)};
+const chime=()=>[523,659,784].forEach((n,i)=>setTimeout(()=>tone(n,.35,'triangle',.04),i*90));
 let beat=0;
 setInterval(()=>{if(!ac||muted||document.hidden)return;beat++;
  if(night){const horde=night.horde;tone(beat%2?55:48,.18,'sine',.16,35);if(horde&&beat%2)tone(98,.3,'sawtooth',.03,92);return}
- if(beat%16===1)tone(55,7,'sine',.05,54);
+ if(beat%14===1){const c=[[110,164.8,220],[87.3,130.8,174.6],[98,146.8,196],[82.4,123.5,164.8]][(beat/14|0)%4];c.forEach(n=>pad(n,6.6,.022))}
+ if(Math.random()<.035)groan();
  if(beat%5===0){const n=[220,261.6,293.7,329.6,392][Math.random()*5|0];tone(n,1.6,'triangle',.018,n)}
 },450);
 
@@ -368,7 +387,7 @@ function world(){
  hatch();
  const gy=SKY-20,guards=staffOf('guard');
  guards.forEach((p,n)=>{const left=n%2===0,x=VW/2+(left?-1:1)*(54+(n/2|0)*22);human(x,gy,p,left?-1:1,false,true);
-  if(night&&night.t<night.len-.8&&S.ammo>=0&&Math.sin(T*17+n*2)>.85){const d=left?-1:1;circ(x+d*25,gy-24,5,'#ffe06b');line(x+d*28,gy-24,x+d*(70+n*9),gy-21,'#fff3b0',1.5);if(Math.random()<.35)tone(130,.07,'square',.04,50)}});
+  if(night&&night.t<night.len-.8&&S.ammo>=0&&Math.sin(T*17+n*2)>.85){const d=left?-1:1;circ(x+d*25,gy-24,5,'#ffe06b');line(x+d*28,gy-24,x+d*(70+n*9),gy-21,'#fff3b0',1.5);if(Math.random()<.35)noise(.12,2600,.09),tone(110,.08,'square',.03,45)}});
  if(!night){
   staffOf('scav').forEach((p,n)=>{const ph=(T*.07+n*.23+p.id*.11)%1,back=ph>.5,x=VW/2+50+(back?1-ph:ph)*2*130;human(x,SKY-4,p,back?-1:1,true)});
   const n=Math.min(9,2+(threat(S.day)/3|0));for(let i=0;i<n;i++){const left=i%2===0,drift=Math.sin(T*.35+i*1.7)*14,x=left?16+(i*19)%80+drift:VW-18-(i*23)%80+drift;zombie(x,SKY-4-(i%3)*5,i,left?1:-1)}
@@ -376,16 +395,20 @@ function world(){
   const prog=night.t;
   for(let i=0;i<night.n;i++){const left=i%2===0,start=30+(i%9)*22+(i/9|0)*40,x=Math.max(-10,0)+0,dist=Math.max(36+(i%5)*13,VW/2+start-prog*95);
    const fallAt=1.2+i*(2.4/Math.max(1,night.kills)),falls=i<night.kills&&prog>fallAt;const lunge=dist<50+(i%5)*13?Math.max(0,Math.sin(T*8+i))*8:0;const zx=VW/2+(left?-1:1)*(dist-lunge);
+   if(falls&&!night.fallen[i]){night.fallen[i]=1;float(night.kills>i&&i%5===4?'HEADSHOT':'DOWN',zx,gy-44,'#ffd257',13);groan();for(let n=0;n<10;n++)parts.push({x:zx,y:gy-24,vx:(Math.random()-.5)*4,vy:-Math.random()*3,l:24,c:n%3?'#8e1a1a':'#c23a2a'})}
    if(falls){const k=Math.min(1,(prog-fallAt)*3);g.save();g.translate(zx,gy);g.rotate((left?-1:1)*k*1.55);g.globalAlpha=1-Math.max(0,prog-fallAt-.8);if(g.globalAlpha>0)zombie(0,0,i,left?1:-1);g.restore();g.globalAlpha=1;if(k<.5)for(let n=0;n<5;n++)circ(zx+Math.sin(n*7+i)*k*30,gy-24-Math.cos(n*3+i)*k*26,2.2,'#9b1c1c')}else zombie(zx,gy+(i%3)*3,i,left?1:-1,i%11===10?1.4:1)}
  }
  if(!night){g.fillStyle=lg(0,SKY-60,0,SKY-16,'#0000','#c9a0b022');g.fillRect(0,SKY-60,VW,44)}
+ for(const q of floats){g.globalAlpha=Math.min(1,q.l/25);label(q.t,q.x,q.y,q.s,q.c);q.y-=.55;q.l--}g.globalAlpha=1;floats=floats.filter(q=>q.l>0);
  for(const p of parts){circ(p.x,p.y,2.5,p.c);p.x+=p.vx;p.y+=p.vy;p.vy+=.18;p.l--}parts=parts.filter(p=>p.l>0);
+ guide();
  g.restore();
 }
 function frameLoop(ms){
  const dt=Math.min(.05,ms/1000-T);T=ms/1000;
  if(night){night.t+=dt;cam*=.85;
-  if(night.dmg&&night.t>2.2&&night.t<night.len-.5&&Math.random()<.12){for(let i=0;i<8;i++)parts.push({x:VW/2+(Math.random()-.5)*60,y:SKY-40,vx:(Math.random()-.5)*5,vy:-Math.random()*4,l:28,c:'#d8a060'});tone(80,.15,'sawtooth',.07,40)}}
+  if(night.dmg&&!night.shown&&night.t>2.4){night.shown=1;float('HATCH -'+(night.a-night.d),VW/2,SKY-110,'#ff6a57',22)}
+  if(night.dmg&&night.t>2.2&&night.t<night.len-.5&&Math.random()<.12){for(let i=0;i<8;i++)parts.push({x:VW/2+(Math.random()-.5)*60,y:SKY-40,vx:(Math.random()-.5)*5,vy:-Math.random()*4,l:28,c:'#d8a060'});noise(.3,500,.16);tone(70,.2,'sawtooth',.06,35)}}
  g.clearRect(0,0,VW,VH);
  g.save();if(night&&night.dmg&&night.t>2.2&&night.t<night.len-.6)g.translate((Math.random()-.5)*5,(Math.random()-.5)*5);world();g.restore();
  if(night){label(night.horde?'THE HORDE IS HERE':'NIGHT '+night.day,VW/2,34,22,night.horde?'#ff6257':'#e9ecff');label('Zombies '+night.a+'  vs  Defense '+night.d,VW/2,54,13,'#ffe2b8');label('tap to skip',VW/2,VH-12,11,'#ffffff99');
@@ -395,7 +418,7 @@ function frameLoop(ms){
 function playNight(a,d,horde,done){
  cam=0;$('bar').style.visibility='hidden';
  const n=Math.min(36,5+a);
- night={t:0,len:5,a,d,horde,day:S.day-1,n,kills:Math.round(n*Math.min(1,d/a)),dmg:a>d,done};
+ night={fallen:{},t:0,len:5,a,d,horde,day:S.day-1,n,kills:Math.round(n*Math.min(1,d/a)),dmg:a>d,done};
  tone(220,.9,'sawtooth',.06,70);
 }
 
@@ -466,6 +489,8 @@ function hatchSheet(){sheetCrew('Hatch and guards','guard',(add,redraw)=>{
  add(el('button',`Upgrade hatch (${gateCost()} scrap)`,()=>{S.scrap-=gateCost();S.gate++;S.ghp+=10;tone(300,.3,'square',.05,900);redraw()},S.scrap<gateCost(),'wide'))})}
 
 function render(){
+ if(lastRooms!==null&&S.rooms.length>lastRooms){const r=slot(S.rooms.length-1);cam=Math.max(0,Math.min(r.y+RH+20-VH,r.y));for(let i=0;i<40;i++)parts.push({x:r.x+Math.random()*RW,y:r.y+RH-12,vx:(Math.random()-.5)*4,vy:-Math.random()*5,l:34,c:i%2?'#c59a6a':'#7a5638'});float('NEW ROOM',r.x+RW/2,r.y+60,'#ffcf6b',20);noise(.5,900,.2);setTimeout(chime,200)}
+ lastRooms=S.rooms.length;coach();
  const n=net(),d=v=>`<i class="${v<0?'neg':'pos'}">${v>=0?'+':''}${v}</i>`;
  $('res').innerHTML=`<div>${ic('food')}<b>${S.food}</b>${d(n.food)}</div><div>${ic('water')}<b>${S.water}</b>${d(n.water)}</div><div>${ic('scrap')}<b>${S.scrap}</b></div><div>${ic('ammo')}<b>${S.ammo}</b></div>`;
  const low=defense()<threat(S.day);
@@ -473,15 +498,46 @@ function render(){
  $('goal').textContent=used()>power()?'Low power. Dig a Generator.':n.food<0||n.water<0?'Dig a Grow room and a Filter, then tap them to add workers.':S.day<=30?'Self sufficient! Get ready for day 30.':'Endless mode';
  save();
 }
+const STEPS=[
+ ['Tap the glowing space and dig a Grow room',()=>count('farm')>0,'slot'],
+ ['Tap the Grow room and add a worker',()=>staffOf('farm').length>0,'farm'],
+ ['Now dig a Filter for water',()=>count('water')>0,'slot'],
+ ['Tap the Filter and add a worker',()=>staffOf('water').length>0,'water'],
+ ['Keep at least one guard, then press End day',()=>S.day>1,'end']];
+function coach(){
+ let n=S.seen.tut||0;
+ while(n<STEPS.length&&(STEPS[n][1]()||S.day>1))n++;
+ S.seen.tut=n;const el_=$('coach'),done=n>=STEPS.length;
+ el_.style.display=done?'none':'flex';$('end').classList.toggle('pulse',!done&&STEPS[n][2]==='end');
+ if(!done)el_.innerHTML=`<span><b>STEP ${n+1} OF ${STEPS.length}</b><br>${STEPS[n][0]}</span><button>Skip</button>`,el_.querySelector('button').onclick=()=>{S.seen.tut=STEPS.length;render()};
+}
+function guide(){
+ const n=S.seen.tut||0;if(night||n>=STEPS.length)return;const w=STEPS[n][2];if(w==='end')return;
+ const i=w==='slot'?S.rooms.length:S.rooms.indexOf(w);if(i<0)return;const r=slot(i),a=.5+.5*Math.sin(T*5);
+ g.strokeStyle=`rgba(255,214,110,${.4+a*.6})`;g.lineWidth=3+a*2;g.beginPath();g.roundRect(r.x-2,r.y-2,RW+4,RH+4,12);g.stroke();
+ const y=r.y+44-a*8;shape([[r.x+RW/2-9,y],[r.x+RW/2+9,y],[r.x+RW/2,y+13]],'#ffd66e',2);
+}
+function title(){
+ const has=!isNew;const t=$('title');t.style.display='flex';$('coach').style.visibility='hidden';
+ t.innerHTML=`<div><h1>HOLLOW<br>GROUND</h1><p>Dig deep. Hold the hatch. Survive 30 nights.</p></div><div>${has?`<button id="tGo">Continue, day ${S.day}</button>`:''}<button id="tNew">${has?'New bunker':'Play'}</button></div>`;
+ const close=()=>{t.style.display='none';$('coach').style.visibility=''};
+ if(has)$('tGo').onclick=close;
+ $('tNew').onclick=()=>{if(has){$('tNew').textContent='Tap again to erase your bunker';$('tNew').onclick=()=>{fresh();cam=0;lastRooms=null;render();close();intro()}}else{close();intro()}};
+}
+function rewards(before){
+ const now=[S.food,S.water,S.scrap,S.ammo,S.people.length],names=['food','water','scrap','ammo','people'];
+ const row=el('div',names.map((k,i)=>{const d=now[i]-before[i];return d?`<span class="chip ${d<0?'neg':'pos'}">${ic(k,22)} ${d>0?'+':''}${d}</span>`:''}).join(''),null,false,'chips');
+ $('box').insertBefore(row,$('box').children[1]||null);chime();
+}
 function intro(){modal('HOLLOW GROUND',"<p>The dead own the surface. You, Mara and Theo have one small bunker and a few cans.</p><p><b>Tap a room</b> to put people to work. <b>Dig</b> new rooms. <b>Tap the hatch</b> to post guards. Then face the night.</p><p>Survive 30 nights.</p>",[['Seal the hatch']])}
-$('end').onclick=()=>{if(!night)endDay()};
+$('end').onclick=()=>{if(night)return;const before=[S.food,S.water,S.scrap,S.ammo,S.people.length];endDay();if(night){const done=night.done;night.done=()=>{done();rewards(before)}}};
 $('bPeople').onclick=peopleSheet;
 $('bBuild').onclick=()=>{if(S.rooms.length<18){scrollTo_(maxCam());build()}};
 $('bGuard').onclick=hatchSheet;
 $('menu').onclick=()=>modal('Menu',`<div id="j">${S.log.map(x=>`<div>${x}</div>`).join('')||'Journal is empty.'}</div>`,[['Keep playing'],[muted?'Turn sound on':'Turn sound off',()=>{muted=!muted}],['Start a new bunker',()=>modal('Start over?','<p>Your current bunker will be lost.</p>',[['Keep playing'],['Yes, start again',()=>{fresh();cam=0;intro()}]])]]);
 try{S=JSON.parse(localStorage.getItem('hollowGround1'))}catch(e){}
 const isNew=!S||S.over;if(isNew)fresh();document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic,+e.dataset.s||28));
-fit();render();if(isNew)intro();document.fonts&&document.fonts.load('700 12px Rajdhani');requestAnimationFrame(frameLoop);
+fit();render();title();document.fonts&&document.fonts.load('700 12px Rajdhani');requestAnimationFrame(frameLoop);
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
