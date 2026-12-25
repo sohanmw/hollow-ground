@@ -27,7 +27,7 @@ button{font:inherit;font-weight:800;color:inherit;background:linear-gradient(#6a
 button:active{transform:translateY(2px);box-shadow:0 1px 0 #1a100a}
 button:disabled{opacity:.4;cursor:default}
 #menu{padding:2px 10px}
-#bar{display:grid;grid-template-columns:1fr 1fr 1fr 1.5fr;gap:6px;padding:8px 8px calc(10px);background:#241a13;border-top:3px solid #110b07}
+#bar{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1.3fr;gap:6px;padding:8px 8px calc(10px);background:#241a13;border-top:3px solid #110b07}
 #bar button{font-size:12px;padding:6px 2px}
 #bar em{display:block;font-style:normal;font-size:20px}
 #end{background:linear-gradient(#e2622c,#a53612)}
@@ -49,6 +49,9 @@ select{font:inherit;background:#46301f;color:inherit;border:2px solid #1a100a;bo
 #title button{display:block;width:260px;margin:12px auto;font-size:20px;padding:13px;text-transform:uppercase;letter-spacing:2px}
 #title button:first-child{background:linear-gradient(#ff8438,#b7320f)}
 .gear{display:flex;gap:6px;margin:-1px 0 10px}.gear button{flex:1;font-size:13px;padding:6px}
+.map{position:relative;border:2px solid #c9893f;border-radius:12px;overflow:hidden;aspect-ratio:10/9}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.pin{position:absolute;transform:translate(-50%,-50%);font-size:13px;padding:4px 8px;white-space:nowrap}.pin.hard{border-color:#ff6a4d;color:#ffc2b0}.pin:disabled{opacity:.65}.pin:active{transform:translate(-50%,-48%)}
+#box .wide.go{background:linear-gradient(#ff8438,#b7320f)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
 .chip{background:#0e0b0b;border:1px solid #5d5048;border-radius:20px;padding:4px 10px;font-size:18px;animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.3);opacity:0}}
 body,button,select{font-family:Rajdhani,system-ui,sans-serif;font-size:16px;font-weight:700}
@@ -76,7 +79,7 @@ button{background:linear-gradient(#57504c,#302b29);border:1px solid #0d0b0a;box-
 <div id="app">
 <div id="hud"><div id="res"></div><div id="row2"><div id="info"></div><button id="menu" aria-label="Menu" data-ic="menu" data-s="22"></button></div><div id="goal"></div></div>
 <div id="stage"><canvas id="c" aria-label="Your bunker"></canvas><div id="coach"></div></div>
-<div id="bar"><button id="bPeople"><em data-ic="people"></em>People</button><button id="bBuild"><em data-ic="dig"></em>Dig</button><button id="bGuard"><em data-ic="shield"></em>Hatch</button><button id="end"><em data-ic="moon"></em>End day</button></div>
+<div id="bar"><button id="bPeople"><em data-ic="people"></em>People</button><button id="bMap"><em data-ic="map"></em>Map</button><button id="bBuild"><em data-ic="dig"></em>Dig</button><button id="bGuard"><em data-ic="shield"></em>Hatch</button><button id="end"><em data-ic="moon"></em>End day</button></div>
 </div>
 <div id="title"></div>
 <div id="modal"><div id="box"></div></div>
@@ -109,14 +112,14 @@ const boost=j=>{let n=0,t=0;S.rooms.forEach((r,i)=>{if(r===j){n++;t+=1+(lv(i)-1)
 const beds=()=>3+S.rooms.reduce((n,r,i)=>n+(r==='bunk'?2+lv(i):0),0);
 const power=()=>S.rooms.reduce((n,r,i)=>n+(r==='gen'?2+lv(i)*2:0),0), used=()=>S.rooms.filter(r=>POWERED.includes(r)).length;
 const slots=j=>j==='guard'||j==='scav'?99:j==='rest'?99:count(j)*ROOMS[j][3];
-const skill=p=>(TRAITS[p.trait]===p.job?1.5:1)*(p.hp<2?.5:1);
+const skill=p=>((TRAITS[p.trait]===p.job?1.5:1)+(p.perk||0))*(p.hp<2?.5:1);
 const sum=j=>S.people.filter(p=>p.job===j).reduce((n,p)=>n+skill(p),0)*boost(j);
 const eff=()=>used()>power()?power()/used():1;
 const net=()=>({food:Math.floor(sum('farm')*3*eff())-S.people.length,water:Math.floor(sum('water')*3*eff())-S.people.length});
-const defense=()=>Math.round(S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2))+(S.ammo>0?S.people.reduce((n,p)=>n+(p.job==='guard'?(p.weapon||0)*2:0),0):0);
+const defense=()=>Math.round(-S.people.reduce((n,p)=>n+(p.job==='guard'&&p.tired===S.day?3:0),0)+S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2))+(S.ammo>0?S.people.reduce((n,p)=>n+(p.job==='guard'?(p.weapon||0)*2:0),0):0)+(S.sample?3:0);
 const foes=d=>({runner:d>=8?Math.min(3,d/8|0):0,brute:d>=12?(d-4)/8|0:0,spitter:d>=16?(d-6)/10|0:0});
 const hurt=(p,n)=>{if(p.armor){p.armor=0;return false}p.hp-=n;return true};
-const threat=d=>foes(d).runner+Math.round((2+d*.45)*(d%7===0?1.5:1)*(d===30?1.3:1));
+const threat=d=>(bossFor(d)?bossFor(d)[1]:0)+foes(d).runner+Math.round((2+d*.8)*(d%7===0?1.5:1)*(d===30?1.3:1));
 const digCost=()=>12+(S.rooms.length-2)*5;
 const gateCost=()=>S.gate*30;
 const save=()=>{try{localStorage.setItem('hollowGround1',JSON.stringify(S))}catch(e){}};
@@ -173,6 +176,8 @@ function endDay(){
   const dmg=t-d+kinds.brute;S.ghp-=dmg;out.push(`<span class="neg">Night attack ${t} beat your defense ${d}. The hatch took ${dmg} damage.</span>`);
   if(S.ghp<=0){S.ghp=6;const hit=1+(dmg/5|0);for(let i=0;i<hit;i++)hurt(pick(S.people),2);out.push('<span class="neg">The dead broke in!</span>')}
  }else out.push(`<span class="pos">Night attack ${t}, your defense ${d}. The hatch held.</span>`);
+ const boss=bossFor(S.day);
+ if(boss){if(t<=d){S.scrap+=30;S.ammo+=12;out.push(`<span class="pos"><b>${boss[0]} is dead.</b> You stripped 30 scrap and 12 ammo from the field.</span>`)}else out.push(`<span class="neg"><b>${boss[0]}</b> tore at your hatch and wandered off.</span>`)}
  const dead=S.people.filter(p=>p.hp<=0);dead.forEach(p=>{out.push(`<span class="neg">${p.name} did not make it.</span>`);log(p.name+' died.')});
  S.people=S.people.filter(p=>p.hp>0);
  const night=S.day++;
@@ -180,6 +185,7 @@ function endDay(){
  save();render();playNight(t,d,night%7===0,()=>modal(night%7===0?'Horde night '+night:'Night '+night,out.map(x=>`<p>${x}</p>`).join(''),[['Morning comes',()=>{
   if(night===30&&!S.seen.win){S.seen.win=1;const cure=count('clinic')&&count('radio');modal(cure?'You broadcast the cure':'You outlasted the Great Horde',`<p>${cure?'Dr. Ines finishes the formula and your radio sends it to every bunker still listening. The world has a chance.':'The hatch held, but without both a Clinic and a Radio the cure stays buried. Maybe another run.'}</p><p>You saved ${S.people.length} people. Keep playing to see how long the hollow lasts.</p>`)}
   else if(STORY[S.day])STORY[S.day]();
+  else if(storyBeat());
   else if(S.day>3&&Math.random()<.35)pick(EVENTS)();
  }]]));
 }
@@ -415,6 +421,10 @@ function world(){
     if(type)label(type.toUpperCase(),zx,gy-(type==='brute'?72:52),10,type==='spitter'?'#b6ff6a':'#ff9a7a')}}
  }
  if(!night){g.fillStyle=lg(0,SKY-60,0,SKY-16,'#0000','#c9a0b022');g.fillRect(0,SKY-60,VW,44)}
+ const boss=night&&bossFor(night.day);
+ if(boss){const win=!night.dmg,prog=night.t,x=Math.max(VW/2+62,VW+40-prog*80),down=win&&prog>3.8,gy=SKY-20;
+  g.save();g.translate(x,gy);if(down){g.rotate(Math.min(1,(prog-3.8)*3)*1.5)}g.shadowColor=boss[2];g.shadowBlur=18;zombie(0,0,3,-1,2.5);g.restore();g.shadowBlur=0;
+  const hp=win?Math.max(0,1-(prog-1)/2.8):Math.max(.35,1-(prog-1)/7);label(boss[0],VW/2,82,17,boss[2]);panel(VW/2-110,90,220,10,'#0c0a0a',5);box(VW/2-108,92,216*Math.min(1,hp),6,boss[2],3)}
  for(const q of floats){g.globalAlpha=Math.min(1,q.l/25);label(q.t,q.x,q.y,q.s,q.c);q.y-=.55;q.l--}g.globalAlpha=1;floats=floats.filter(q=>q.l>0);
  for(const p of parts){circ(p.x,p.y,2.5,p.c);p.x+=p.vx;p.y+=p.vy;p.vy+=.18;p.l--}parts=parts.filter(p=>p.l>0);
  guide();
@@ -453,9 +463,83 @@ cv.onpointerup=e=>{if(!down)return;const moved=down.moved;down=null;if(night){ni
 cv.onpointercancel=()=>down=null;
 cv.onwheel=e=>{if(!night)scrollTo_(cam+e.deltaY*.5)};
 
+/* ===== Phase 3: surface map, stories, bosses ===== */
+const BOSSES={10:['THE BUTCHER',4,'#b8863a'],20:['THE MATRON',6,'#7fc24a'],30:['THE COLOSSUS',8,'#d8503a']};
+function bossFor(d){return BOSSES[d]||(d>30&&d%10===0?['THE COLOSSUS RETURNS',8+(d-30)/5|0,'#d8503a']:null)}
+const PLACES=[
+ // key, name, unlock day, danger, map x, map y, loot, description
+ {k:'market',n:'Corner Market',day:1,risk:3,x:20,y:68,loot:{food:[6,12],water:[3,8]},d:'Shelves half stripped. Food and bottled water.'},
+ {k:'garage',n:'Scrap Yard',day:3,risk:4,x:70,y:76,loot:{scrap:[14,26]},d:'Rusting cars. Plenty of parts.'},
+ {k:'police',n:'Police Station',day:6,risk:6,x:42,y:42,loot:{ammo:[10,18],scrap:[4,10]},gun:.25,d:'The armoury may still be locked.'},
+ {k:'hospital',n:'Hospital',day:9,risk:7,x:78,y:36,loot:{food:[2,6]},heal:true,d:'Medicine heals your whole bunker.'},
+ {k:'depot',n:'Iron Depot',day:12,risk:9,x:18,y:24,loot:{food:[14,22],water:[12,20],scrap:[15,25],ammo:[8,14]},d:'A rival bunker. Trade with them or take what they have.'},
+ {k:'lab',n:'Station Nine',day:15,risk:10,x:62,y:12,loot:{scrap:[20,30]},sample:true,d:'The lab behind the radio voice. Very dangerous.'}
+];
+let team=[];
+const power_=p=>2+(p.weapon||0)*2+(p.trait==='Soldier'?2:p.trait==='Scout'?1.5:0)+(p.hp-2)*.5;
+const odds=pl=>Math.max(8,Math.min(95,Math.round(50+(team.reduce((n,p)=>n+power_(p),0)-pl.risk)*9)));
+const raidedToday=()=>S.raided===S.day;
+function mapArt(){
+ let s='<svg viewBox="0 0 100 90" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="90" fill="#2a2a22"/><path d="M0 55C25 48 40 66 60 56S90 40 100 46" stroke="#1d4a5c" stroke-width="7" fill="none"/><g stroke="#5b5446" stroke-width="2.4" fill="none"><path d="M20 68L42 42 78 36M42 42L62 12M42 42L18 24M42 42L70 76M20 68L70 76"/></g>';
+ for(let i=0;i<70;i++){const x=(i*37)%96,y=(i*53)%84;s+=`<rect x="${x}" y="${y}" width="${3+i%4}" height="${3+(i*7)%5}" fill="${i%3?'#46423a':'#55483a'}" stroke="#15130f" stroke-width=".5"/>`}
+ return s+'<circle cx="46" cy="66" r="3.4" fill="#ffb454" stroke="#000"/><text x="46" y="74" font-size="4.4" text-anchor="middle" fill="#ffd9a0" font-weight="700">HOME</text></svg>';
+}
+function mapSheet(){
+ modal('Surface map',`<p>${raidedToday()?'Your team already went out today. End the day first.':'Pick a place to raid. One trip a day. Guards who raid are tired and defend less that night.'}</p><div class="map">${mapArt()}</div>`,[['Back']]);
+ const m=$('box').querySelector('.map');
+ for(const pl of PLACES){const open=S.day>=pl.day,b=el('button',open?pl.n:`Day ${pl.day}`,()=>placeSheet(pl),!open,'pin'+(pl.risk>=9?' hard':''));b.style.left=pl.x+'%';b.style.top=pl.y+'%';m.appendChild(b)}
+ $('box').scrollTop=0;
+}
+function placeSheet(pl){
+ team=[];
+ sheet(pl.n,(add,redraw)=>{
+  team=team.filter(p=>S.people.includes(p));
+  add(el('p',pl.d));
+  if(pl.k==='depot')add(el('button','Trade instead: 20 scrap for 12 food and 12 water',()=>{S.scrap-=20;S.food+=12;S.water+=12;chime();redraw()},S.scrap<20,'wide'));
+  if(raidedToday()){add(el('p','<b>Your team already went out today.</b>'));return}
+  add(el('p',`Choose up to 3 people. Chance of a clean run: <b class="${team.length&&odds(pl)<50?'neg':'pos'}">${team.length?odds(pl)+'%':'pick a team'}</b>`));
+  for(const p of S.people){const on=team.includes(p),row=el('div',who(p),null,false,'row');row.appendChild(el('button',on?ic('check',16)+' Going':'Send',()=>{on?team.splice(team.indexOf(p),1):team.push(p);redraw()},!on&&team.length>=3,on?'on':''));add(row)}
+  add(el('button','Set out',()=>raid(pl),!team.length,'wide go'));
+ });
+}
+function raid(pl){
+ const win=Math.random()*100<odds(pl),out=[],share=win?1:.35;S.raided=S.day;team.forEach(p=>p.tired=S.day);
+ for(const[k,[a,b]]of Object.entries(pl.loot)){const n=Math.round(rnd(a,b)*.7*share*(1+(team.some(p=>p.trait==='Scout')?.25:0)));S[k]+=n;if(n)out.push(`<span class="chip pos">${ic(k,22)} +${n}</span>`)}
+ let text='';
+ if(win){
+  text='<p class="pos">Clean run. Everyone made it back.</p>';
+  if(pl.heal){S.people.forEach(p=>p.hp=3);text+='<p>Medicine for everyone. All health restored.</p>'}
+  if(pl.gun&&Math.random()<pl.gun){const p=team.find(q=>(q.weapon||0)<2);if(p){p.weapon=(p.weapon||0)+1;text+=`<p>${p.name} found a better weapon.</p>`}}
+  if(pl.sample&&!S.sample){S.sample=1;text+='<p><b>You found the cure sample.</b> Your hatch guards feel hope: defense +3.</p>'}
+  if(pl.k==='market'&&Math.random()<.2&&!full())text+=`<p>${join().name} was hiding in the back room and came home with you.</p>`;
+ }else{
+  const hit=1+(pl.risk>=7?1:0);for(let i=0;i<hit;i++){const p=pick(team);text+=hurt(p,pl.risk>=9?2:1)?`<p class="neg">${p.name} was badly hurt.</p>`:`<p>${p.name}'s armour broke but held.</p>`}
+  text='<p class="neg">A horde surprised them. They ran with what they could carry.</p>'+text;
+ }
+ log(`Raided ${pl.n}${win?'':' and barely got out'}.`);
+ bury();if(S.over)return;
+ modal(win?'Raid complete':'Raid gone wrong',`<div class="chips">${out.join('')}</div>${text}`,[['Back to the bunker']]);
+ win?chime():groan();render();
+}
+/* survivor stories */
+const BEATS=[
+ ['mara1','Mara',6,'Mara\'s seeds','Mara shows you a tin of seeds from her mother\'s garden. "I was saving these. Is it time?"',[['Plant them (Mara grows much faster)',p=>p.perk=.6],['Save them, eat the dry ones (+12 food)',()=>S.food+=12]]],
+ ['theo1','Theo',8,'Theo\'s brother','Theo saw a flare across the river. "That is my brother. I know it is."',[['Go with him (Theo is hurt, a survivor joins)',p=>{hurt(p,1);if(!full())join()}],['Tell him it is too dangerous (+10 scrap, he works it off)',()=>S.scrap+=10]]],
+ ['jonah1','Jonah',12,'Jonah\'s past','Jonah admits he ran from his last bunker when the hatch broke. "I will not run again."',[['I believe you (Jonah gets a heavy rifle)',p=>p.weapon=2],['Earn it first (+10 ammo saved)',()=>S.ammo+=10]]],
+ ['mara2','Mara',18,'Harvest night','Mara has a full crop and wants everyone at one table.',[['Hold the harvest (8 food, everyone fully healed)',()=>{S.food=Math.max(0,S.food-8);S.people.forEach(q=>q.hp=3)}],['Store it all (+10 food)',()=>S.food+=10]]],
+ ['ines1','Ines',23,'Ines\'s confession','Ines was on the team that made the outbreak. "Let me fix it."',[['Forgive her (Ines heals and works better)',p=>p.perk=.6],['Trust is earned (+20 scrap from her kit)',()=>S.scrap+=20]]],
+ ['theo2','Theo',24,'Theo comes of age','Theo asks to lead the raids from now on.',[['Give him armour and your blessing',p=>{p.armor=1;p.weapon=Math.max(1,p.weapon||0)}],['Not yet',()=>{}]]]
+];
+function storyBeat(){
+ for(const[id,name,day,title_,text,choices]of BEATS){const p=S.people.find(q=>q.name===name);
+  if(p&&S.day>=day&&!S.seen[id]){S.seen[id]=1;modal(title_,`<div class="row">${who(p)}</div><p>${text}</p>`,choices.map(([l,f])=>[l,()=>{f(p);log(title_+': '+l.split(' (')[0]+'.')}]));return true}}
+ return false;
+}
+
 /* sheets */
 function el(tag,html,fn,off,cls){const b=document.createElement(tag);b.innerHTML=html;if(fn)b.onclick=fn;if(off)b.disabled=true;if(cls)b.className=cls;return b}
 const IC={
+map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" fill="#d9c394"/><path d="M9 3v15M15 6v15" stroke="#8a7248" stroke-width="1.5"/><circle cx="12" cy="11" r="2.500" fill="#d8383c"/>',
 food:'<rect x="5" y="4" width="14" height="17" rx="3" fill="#c9563d"/><rect x="5" y="9" width="14" height="7" fill="#f3d9a4"/><ellipse cx="12" cy="4.6" rx="7" ry="2" fill="#dfe4ea"/><circle cx="12" cy="12.5" r="2.4" fill="#c9563d"/>',
 water:'<path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z" fill="#4cc3f5"/><path d="M8.5 15a3.5 3.5 0 0 0 3 3.6" stroke="#e6fbff" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
 scrap:'<path d="M12 2l2 3 3.6-.6.6 3.6 3 2-2 3 1 3.5-3.6 1-1 3.5-3.6-1.5-3.6 1.5-1-3.5-3.6-1 1-3.5-2-3 3-2 .6-3.6L10 5z" fill="#c3ccd8"/><circle cx="12" cy="12" r="3.6" fill="#4b5563"/>',
@@ -507,6 +591,7 @@ function hatchSheet(){sheetCrew('Hatch and guards','guard',(add,redraw)=>{
  const max=10+S.gate*10;
  add(el('p',`<b>${S.ghp}</b> of ${max} hp. Defense <b>${defense()}</b> against <b>${threat(S.day)}</b> tonight.`));
  const f=foes(S.day),list=[['runner','Runners add to the attack'],['brute','Brutes hit a breached hatch harder'],['spitter','Spitters can burn guards']].filter(x=>f[x[0]]).map(x=>`<b>${f[x[0]]} ${x[0]}${f[x[0]]>1?'s':''}</b>. ${x[1]}.`);
+ const bb=bossFor(S.day);if(bb)add(el('p',`<b class="neg">${bb[0]} arrives tonight.</b> Beat it for a big reward.`));
  add(el('p',list.length?list.join('<br>'):'Only shamblers tonight.'));
  add(el('button',`Repair +8 (8 scrap)`,()=>{S.scrap-=8;S.ghp=Math.min(max,S.ghp+8);redraw()},S.scrap<8||S.ghp>=max,'wide'));
  add(el('button',`Upgrade hatch (${gateCost()} scrap)`,()=>{S.scrap-=gateCost();S.gate++;S.ghp+=10;tone(300,.3,'square',.05,900);redraw()},S.scrap<gateCost(),'wide'))})}
@@ -526,7 +611,8 @@ function render(){
  $('res').innerHTML=`<div>${ic('food')}<b>${S.food}</b>${d(n.food)}</div><div>${ic('water')}<b>${S.water}</b>${d(n.water)}</div><div>${ic('scrap')}<b>${S.scrap}</b></div><div>${ic('ammo')}<b>${S.ammo}</b></div>`;
  const low=defense()<threat(S.day);
  $('info').innerHTML=`<b>DAY ${S.day}</b><span>${ic('people',16)} ${S.people.length}/${beds()}</span><span class="${low?'neg':'pos'}">${ic('shield',16)} ${defense()} vs ${threat(S.day)}</span>`;
- $('goal').textContent=used()>power()?'Low power. Dig a Generator.':n.food<0||n.water<0?'Dig a Grow room and a Filter, then tap them to add workers.':S.day<=30?'Self sufficient! Get ready for day 30.':'Endless mode';
+ const nb=bossFor(S.day);
+ $('goal').textContent=nb?nb[0]+' attacks tonight!':used()>power()?'Low power. Dig a Generator.':n.food<0||n.water<0?'Dig a Grow room and a Filter, then tap them to add workers.':S.day<=30?'Self sufficient! Get ready for day 30.':'Endless mode';
  save();
 }
 const STEPS=[
@@ -563,6 +649,7 @@ function rewards(before){
 function intro(){modal('HOLLOW GROUND',"<p>The dead own the surface. You, Mara and Theo have one small bunker and a few cans.</p><p><b>Tap a room</b> to put people to work. <b>Dig</b> new rooms. <b>Tap the hatch</b> to post guards. Then face the night.</p><p>Survive 30 nights.</p>",[['Seal the hatch']])}
 $('end').onclick=()=>{if(night)return;const before=[S.food,S.water,S.scrap,S.ammo,S.people.length];endDay();if(night){const done=night.done;night.done=()=>{done();rewards(before)}}};
 $('bPeople').onclick=peopleSheet;
+$('bMap').onclick=mapSheet;
 $('bBuild').onclick=()=>{if(S.rooms.length<18){scrollTo_(maxCam());build()}};
 $('bGuard').onclick=hatchSheet;
 $('menu').onclick=()=>modal('Menu',`<div id="j">${S.log.map(x=>`<div>${x}</div>`).join('')||'Journal is empty.'}</div>`,[['Keep playing'],[muted?'Turn sound on':'Turn sound off',()=>{muted=!muted}],['Start a new bunker',()=>modal('Start over?','<p>Your current bunker will be lost.</p>',[['Keep playing'],['Yes, start again',()=>{fresh();cam=0;intro()}]])]]);
