@@ -288,9 +288,6 @@ let layers;
 const CDN='https://cdn.gamma.app/aef8aqxjc8waxsr/design-anything/';
 const ART={};
 for(const[k,path,crop]of[
- ['radio','ihfZhbqANJha7IlmwrwvB/MsH4c_VOwGKEPLl8Gw3hg.jpg',[392,238,1974,1066]],
- ['clinic','amnaq8b75N5GRrU9reRYy/xIhfA1u1tXxxsSeUENJFg.jpg',[397,177,1963,1162]],
- ['gen','XDIJ3fL9fqDfopFoLGCNW/jreQAgjzz0eJwfxeX4AWA.jpg',[299,161,2156,1228]],
  ['surface','jX7dR1BXLlPbsa5qTpTFP/JZ2xjz6vuaZz42gH_Kqx5.jpg',[0,0,2752,1536]]]){
  const img=new Image();img.onload=()=>ART[k]={img,crop};img.src=CDN+path}
 function makeLayers(){
