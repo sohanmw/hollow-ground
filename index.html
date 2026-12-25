@@ -116,7 +116,7 @@ const ROOMS={
 };
 const POWERED=['farm','water','work','clinic','radio'];
 const TRAITS={Farmer:'farm',Engineer:'water',Mechanic:'work',Medic:'clinic',Talker:'radio',Soldier:'guard',Scout:'scav'};
-const NAMES=['Mara','Jonah','Priya','Theo','Nimal','Sana','Rex','Ines','Kofi','Lena','Arun','Vera','Dmitri','Hana','Silas','Noor','Pip','Grace','Tariq','Ula','Bram','Ama','Ravi','June'];
+const NAMES=['Mara','Jonah','Priya','Theo','Nimal','Sana','Rex','Ines','Kofi','Lina','Arun','Vera','Dmitri','Hana','Silas','Noor','Pip','Grace','Tariq','Ula','Bram','Ama','Ravi','June'];
 const pick=a=>a[Math.random()*a.length|0],rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 let S;
 
@@ -136,10 +136,10 @@ const skill=p=>((TRAITS[p.trait]===p.job?1.5:1)+(p.perk||0))*(p.hp<2?.5:1);
 const sum=j=>S.people.filter(p=>p.job===j).reduce((n,p)=>n+skill(p),0)*boost(j);
 const eff=()=>used()>power()?power()/used():1;
 const net=()=>({food:Math.floor(sum('farm')*3*eff())-S.people.length,water:Math.floor(sum('water')*3*eff())-S.people.length});
-const defense=()=>Math.round(-S.people.reduce((n,p)=>n+(p.job==='guard'&&p.tired===S.day?3:0),0)+S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2))+(S.ammo>0?S.people.reduce((n,p)=>n+(p.job==='guard'?(p.weapon||0)*2:0),0):0)+(S.sample?3:0);
+const defense=()=>Math.round((S.watch&&S.watch.d===S.day?S.watch.b:0)+-S.people.reduce((n,p)=>n+(p.job==='guard'&&p.tired===S.day?3:0),0)+S.gate*4+Math.min(sum('guard'),S.ammo/2)*5+Math.max(0,sum('guard')-S.ammo/2))+(S.ammo>0?S.people.reduce((n,p)=>n+(p.job==='guard'?(p.weapon||0)*2:0),0):0)+(S.sample?3:0);
 const foes=d=>({runner:d>=8?Math.min(3,d/8|0):0,brute:d>=12?(d-4)/8|0:0,spitter:d>=16?(d-6)/10|0:0});
 const hurt=(p,n)=>{if(p.armor){p.armor=0;return false}p.hp-=n;return true};
-const threat=d=>(bossFor(d)?bossFor(d)[1]:0)+foes(d).runner+Math.round((2+d*.8)*(d%7===0?1.5:1)*(d===30?1.3:1));
+const threat=d=>(S&&S.bait===d?3:0)+(bossFor(d)?bossFor(d)[1]:0)+foes(d).runner+Math.round((2+d*.8)*(d%7===0?1.5:1)*(d===30?1.3:1));
 const digCost=()=>12+(S.rooms.length-2)*5;
 const gateCost=()=>S.gate*30;
 const save=()=>{try{localStorage.setItem('hollowGround1',JSON.stringify(S))}catch(e){}};
@@ -711,7 +711,7 @@ function guide(){
 }
 function title(){
  const has=!isNew;const t=$('title');t.style.display='flex';$('coach').style.visibility='hidden';
- t.innerHTML=`<div><h1>HOLLOW<br>GROUND</h1><p>Dig deep. Hold the hatch. Survive 30 nights.</p><p><small>Turn your phone sideways for the wide view.</small></p></div><div>${has?`<button id="tGo">Continue, day ${S.day}</button>`:''}<button id="tNew">${has?'New bunker':'Play'}</button></div>`;
+ t.innerHTML=`<div><h1>HOLLOW<br>GROUND</h1><p>Find Lena. Hold the hatch.</p><p><small>Turn your phone sideways for the wide view.</small></p></div><div>${has?`<button id="tGo">Continue, day ${S.day}</button>`:''}<button id="tNew">${has?'New bunker':'Play'}</button></div>`;
  const close=()=>{t.style.display='none';$('coach').style.visibility=''};
  if(has)$('tGo').onclick=close;
  $('tNew').onclick=()=>{if(has){$('tNew').textContent='Tap again to erase your bunker';$('tNew').onclick=()=>{fresh();lastRooms=null;render();home();close();intro()}}else{close();intro()}};
@@ -721,7 +721,7 @@ function rewards(before){
  const row=el('div',names.map((k,i)=>{const d=now[i]-before[i];return d?`<span class="chip ${d<0?'neg':'pos'}">${ic(k,22)} ${d>0?'+':''}${d}</span>`:''}).join(''),null,false,'chips');
  $('box').insertBefore(row,$('box').children[1]||null);chime();
 }
-function intro(){modal('HOLLOW GROUND',"<p>The dead own the surface. You, Mara and Theo have one small bunker and a few cans.</p><p><b>Tap a room</b> to put people to work. <b>Dig</b> new rooms. <b>Tap the hatch</b> to post guards. Then face the night.</p><p>Survive 30 nights.</p>",[['Seal the hatch']])}
+function intro(){modal('HOLLOW GROUND',"<p>The dead own the surface. You, Mara and Theo have one small bunker and a few cans.</p><p><b>Tap a room</b> to put people to work. <b>Dig</b> new rooms. <b>Tap the hatch</b> to post guards. Then face the night.</p><p>Your little sister Lena is missing. Watch for <b>New message</b>.</p>",[['Seal the hatch']])}
 $('end').onclick=()=>{if(night)return;const before=[S.food,S.water,S.scrap,S.ammo,S.people.length];endDay();if(night){const done=night.done;night.done=()=>{done();rewards(before)}}};
 $('bPeople').onclick=peopleSheet;
 $('bMap').onclick=mapSheet;
@@ -731,6 +731,139 @@ $('menu').onclick=()=>modal('Menu',`<div id="j">${S.log.map(x=>`<div>${x}</div>`
 try{S=JSON.parse(localStorage.getItem('hollowGround1'))}catch(e){}
 const isNew=!S||S.over;if(isNew)fresh();document.querySelectorAll('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic,+e.dataset.s||28));
 render();fit();title();document.fonts&&document.fonts.load('700 12px Rajdhani');requestAnimationFrame(frameLoop);
+
+/* ===== The Last Message: nights 1 to 3 (silent friendly) ===== */
+const css=document.createElement('style');css.textContent=`
+#wire{position:fixed;left:10px;top:64px;z-index:3;display:none;align-items:center;gap:8px;padding:8px 12px;background:linear-gradient(#efe3c4,#cdbb92);color:#2a1d10;border:1px solid #6b5636;box-shadow:0 3px 0 #3b2c18}
+#wire.new{animation:pulse 1s infinite alternate}#wire i{width:9px;height:9px;border-radius:5px;background:#c8321e;display:none}#wire.new i{display:block}
+.full{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;background:#0b0807f7;overflow:auto;padding:14px;box-sizing:border-box}
+.paper{width:100%;max-width:440px;margin:auto 0;background:linear-gradient(#f3e9cf,#e2d3ac);color:#2a1d10;border-radius:4px;padding:18px 16px;box-sizing:border-box;box-shadow:0 14px 40px #000}
+.paper h3{margin:0 0 8px;font-size:13px;letter-spacing:3px;color:#8a3a20}
+.paper .typed{font:700 17px/1.5 "Courier New",monospace;white-space:pre-wrap;margin:0 0 10px}
+.paper svg.draw{display:block;width:100%;max-height:150px;margin:6px 0}
+.paper button{display:block;width:100%;margin-top:10px;color:#fff1dc}
+.paper small{color:#5a4930}.paper .pos{color:#2e6b2a}.paper .neg{color:#a32a1a}
+@media(orientation:landscape){.paper.wide2{max-width:680px}.code{display:flex;gap:18px;align-items:center}.code>div:last-child{flex:1}.code .knocks{min-width:170px}.paper .grid5 button{padding:4px 0}.paper .grid5{gap:3px}.paper svg.draw{max-height:90px}}.paper .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.paper .card2{border:2px dashed #8a7248;border-radius:8px;padding:8px}.paper .card2 p{font:700 15px/1.35 "Courier New",monospace;margin:4px 0}
+.grid5{display:grid;grid-template-columns:22px repeat(5,1fr);gap:4px;align-items:center;text-align:center}.grid5 button{margin:0;padding:8px 0}
+.knocks{font-size:19px;letter-spacing:2px;text-align:center;line-height:1.7}
+#watch{position:fixed;inset:0;z-index:6;background:#05070d}#watch canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#watch .top{position:absolute;left:10px;right:10px;top:10px;text-align:center;pointer-events:none;text-shadow:0 2px 6px #000}
+#watch .skip{position:absolute;right:10px;bottom:10px;font-size:13px}
+`;document.head.appendChild(css);
+const wire=document.createElement('button');wire.id='wire';wire.innerHTML='<i></i><span></span>';document.body.appendChild(wire);
+const ST=()=>S.st||(S.st={ch:1,next:1,msgs:[]});
+function wireState(){
+ if(!S)return;const st=ST(),t=$('title').style.display==='flex',due=st.ch<=3&&S.day>=st.next;
+ wire.style.display=t||night||S.over?'none':'flex';wire.style.top=($('hud').offsetHeight+8)+'px';
+ wire.classList.toggle('new',due);wire.lastChild.textContent=due?'New message':'Lena\'s file';
+}
+setInterval(wireState,300);
+wire.onclick=()=>{const st=ST();if(st.ch<=3&&S.day>=st.next)CH[st.ch]();else caseFile()};
+
+function screen(html){
+ document.querySelectorAll('.full').forEach(e=>e.remove());
+ const o=document.createElement('div');o.className='full';o.innerHTML=`<div class="paper">${html}</div>`;document.body.appendChild(o);return o;
+}
+const shut=()=>{document.querySelectorAll('.full').forEach(e=>e.remove());save();render();wireState()};
+function btn(o,label,fn,off){const b=el('button',label,fn,off);o.querySelector('.paper').appendChild(b);return b}
+/* typewriter: tap the page to finish */
+function type(o,text,done){
+ const p=document.createElement('p');p.className='typed';o.querySelector('.paper').appendChild(p);let i=0,over=false;
+ const end=()=>{if(over)return;over=true;clearInterval(h);p.textContent=text;done&&done()};
+ const h=setInterval(()=>{p.textContent=text.slice(0,++i)+'_';if(i%3===0)tone(900,.02,'square',.012,700);if(i>=text.length)end()},28);o.onclick=end;
+}
+const rabbit=(x,ears)=>`<g transform="translate(${x} 0)" stroke="#3b2a55" stroke-width="3" fill="none" stroke-linecap="round"><ellipse cx="40" cy="86" rx="22" ry="26"/><circle cx="40" cy="50" r="18"/><path d="M32 34C20 4 34 0 38 32"/>${ears>1?'<path d="M48 34C62 4 46 0 42 32"/>':'<path d="M46 34l6-6"/>'}<path d="M33 48h1M47 48h1M36 57q4 4 8 0"/></g>`;
+const note=t=>{const st=ST();st.msgs.push(t)};
+function caseFile(){
+ const st=ST(),o=screen(`<h3>LENA'S FILE</h3><p><b>Your little sister. Eight years old.</b></p><p>She draws with her left hand.<br>She calls you <b>Bee</b>. Nobody else does.<br>Her rabbit, Button, has <b>one ear</b>.<br>She is scared of dogs.</p>${st.msgs.length?'<h3>WHAT YOU KNOW</h3>'+st.msgs.map(m=>`<p>${m}</p>`).join(''):''}`);
+ btn(o,'Close',shut);
+}
+function after(text){ // close a chapter
+ const st=ST();st.ch++;st.next=S.day+1;const o=screen(`<h3>NIGHT ${st.ch-1}</h3>${text}`);
+ btn(o,'Back to the bunker',shut);save();
+}
+const CH={
+ 1:()=>{const o=screen('<h3>THE TELEPRINTER WAKES UP</h3>');
+  type(o,'Eleven months of silence.\nThen the old machine starts to print.\nTwo pages. Both say they are from Lena.\nOnly one can be.',()=>{btn(o,'Read them',page)});
+  function page(){const o=screen(`<h3>WHICH ONE IS HER?</h3><div class="two">
+   <div class="card2"><svg class="draw" viewBox="0 0 80 115">${rabbit(0,2)}</svg><p>Hello. It is your sister Lena. I am alone. Open your door for me tonight.</p><button data-p="0">This is her</button></div>
+   <div class="card2"><svg class="draw" viewBox="0 0 80 115">${rabbit(0,1)}</svg><p>Bee its me. Button and me are hiding. Dont write back loud. They listen.</p><button data-p="1">This is her</button></div></div>
+   <button data-f="1">Check her file</button>`);
+   o.querySelector('[data-f]').onclick=()=>{caseFile();document.querySelector('.full button').onclick=page};
+   o.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
+    const good=b.dataset.p==='1';ST().fooled=!good;
+    if(good){note('She is alive and hiding. Something is copying her.');after('<p>Button has one ear. She calls you Bee.</p><p><b>It is her.</b> The other page was written by something that wants your door open.</p><p>Now face the night. Tap the dead before they reach the hatch.</p>')}
+    else{S.bait=S.day;note('You answered the wrong page. Something knows where you are.');after('<p>You type back. The machine answers at once, far too fast.</p><p><b>That was not her.</b> Button only has one ear, and she calls you Bee.</p><p class="neg">It knows where you are now. More of them are coming tonight.</p>')}
+   })}
+ },
+ 2:()=>{const code=[[3,2],[2,4],[3,1],[3,1]];let word='';
+  const o=screen('<h3>SOMEONE IS KNOCKING ON THE PIPE</h3>');
+  type(o,'Bee. They can read now so I knock.\nFirst knocks are the row.\nThen the column.\nTell nobody where I am.',draw);
+  function draw(){const o=screen(`<h3>WHERE IS SHE HIDING?</h3><div class="code"><div class="knocks">${code.map(([r,c])=>'●'.repeat(r)+' &nbsp; '+'●'.repeat(c)).join('<br>')}</div><div><p><small>Each line is one letter. Tap the letters.</small></p><div class="grid5"><span></span>${[1,2,3,4,5].map(n=>`<b>${n}</b>`).join('')}${['ABCDE','FGHIJ','LMNOP','QRSTU','VWXYZ'].map((row,i)=>`<b>${i+1}</b>`+[...row].map(c=>`<button data-l="${c}">${c}</button>`).join('')).join('')}</div><p class="knocks" id="word">_ _ _ _</p></div></div>`);o.querySelector('.paper').classList.add('wide2');
+   word='';let tries=0;
+   o.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{word+=b.dataset.l;tone(400+word.length*90,.08,'triangle',.05);
+    o.querySelector('#word').textContent=(word+'____').slice(0,4).split('').join(' ');
+    if(word.length<4)return;
+    if(word==='MILL'){note('She knocked from the old MILL.');chime();after('<p><b>MILL.</b> The old flour mill across the river.</p><p>You knock back once. She knocks twice. That was your bedtime signal.</p><p>Tonight some of them will look like people. <b>People breathe in this cold. You can see the white fog. The others have none.</b></p>')}
+    else{word='';tries++;groan();o.querySelector('#word').textContent=tries>1?'Hint: the first letter is M':'Not a place. Try again.'}
+   });
+  }
+ },
+ 3:()=>{const st=ST();let asked=0;
+  const o=screen('<h3>THREE SLOW KNOCKS ON YOUR HATCH</h3>');
+  type(o,'A note slides under the hatch.\n"Bee I left the mill. Let me in.\nIt is so cold."',door);
+  function door(){const o=screen(`<h3>WHO IS OUT THERE?</h3><svg class="draw" viewBox="0 0 200 90"><rect width="200" height="90" fill="#10141f"/><rect x="46" y="6" width="108" height="66" fill="#4a3a2c" stroke="#1a120c" stroke-width="3"/><rect x="62" y="18" width="76" height="14" rx="3" fill="#05070c"/><circle cx="88" cy="25" r="3" fill="#dfe8ff"/><circle cx="112" cy="25" r="3" fill="#dfe8ff"/></svg><p><small>It is freezing outside. You may ask two questions.</small></p><p id="ans" class="typed"> </p>`);
+   const Q=[['What does Button look like?',st.fooled?'"Brown. One ear." (You told it that when you answered.)':'"Brown. Soft. Two long ears."'],['What do you call me?',st.fooled?'"Bee." (It learned that from your reply.)':'"Bee."'],['Breathe on the slot','Nothing. The metal stays clear. No fog.']];
+   asked=0;const qs=Q.map(([q,a])=>btn(o,q,function(){if(asked>=2)return;asked++;this.disabled=true;o.querySelector('#ans').textContent=a;if(asked===2)qs.forEach(b=>b.disabled=true)}));
+   btn(o,'Open the hatch',()=>{const p=pick(S.people.filter(q=>q.name!=='You').concat(S.people.slice(0,1)));hurt(p,1);st.opened=1;note('You opened the hatch to the copy. She said she would wait at the Iron Depot.');finale(`<p class="neg">It wears a child's coat. It is not a child. ${p.name} is hurt forcing the hatch shut.</p>`)});
+   btn(o,'Keep it shut',()=>{st.opened=0;S.scrap+=15;note('You kept the hatch shut. She is heading to the Iron Depot.');finale('<p>The knocking stops. In the morning there are tracks, but only one set, and no fog ever froze on the slot. <span class="pos">You were right.</span> It dropped a bag (+15 scrap).</p>')});
+  }
+  function finale(x){bury();if(S.over)return shut();after(x+`<p>Then the teleprinter prints one line:</p><p class="typed">Bee, not the mill any more. DEPOT. Come before the snow.</p><p>${st.fooled?'Because you answered the first page, they are learning your words.':'Because you stayed careful, they still do not know your words.'}</p><p><b>To be continued.</b> Keep your people strong. The road to the depot is next.</p>`)}
+ }
+};
+
+/* night watch: tap the dead, spare the breathing */
+function watch(done){
+ const st=ST(),people=st.ch>=3,o=document.createElement('div');o.id='watch';
+ o.innerHTML=`<canvas></canvas><div class="top"><b style="font-size:22px;letter-spacing:3px">HOLD THE HATCH</b><br><span id="wh">${people?'Fog from the mouth means a person. Do NOT tap them.':'Tap the dead before they reach you.'}</span><br><span id="ws"></span></div><button class="skip">Let the guards handle it</button>`;
+ document.body.appendChild(o);const c=o.querySelector('canvas'),x=c.getContext('2d'),W2=innerWidth,H2=innerHeight,D=Math.min(devicePixelRatio||1,2);c.width=W2*D;c.height=H2*D;x.scale(D,D);
+ const hx=W2/2,hy=H2*.82,total=12+Math.min(10,S.day),list=[],puffs=[];let made=0,stop=0,hit=0,wrong=0,t=0,last=performance.now(),wait=1.6,live=true,endT=0,flash=null;
+ const finish=()=>{if(!live)return;live=false;o.remove();const bonus=Math.max(-3,Math.min(6,Math.floor(stop/2)-wrong*3));st.watch=(st.watch||0)+1;done(bonus,stop,hit,wrong)};
+ o.querySelector('.skip').onclick=()=>{stop=0;wrong=0;finish()};
+ c.onpointerdown=e=>{if(!live||endT)return;const px=e.clientX,py=e.clientY;flash={x:px,y:py,t:.12};tone(180,.08,'square',.05,60);
+  for(let i=list.length-1;i>=0;i--){const z=list[i],h=100*z.s;if(Math.abs(px-z.x)<30*z.s+10&&py>z.y-h-10&&py<z.y+10){if(z.human){wrong++;z.shot=1}else stop++;z.dead=.4;return}}};
+ function figure(z){const s=z.s*1.45,w=Math.sin(t*5+z.ph),sway=w*2.5*s;x.save();x.translate(z.x,z.y);if(z.dead!==undefined){x.globalAlpha=Math.max(0,z.dead/.4);x.rotate((.4-z.dead)*3)}
+  const body=z.shot?'#c8321e':'#6f8a86',skin=z.shot?'#e0503a':'#a9bd9c';x.lineCap='round';x.lineJoin='round';
+  x.strokeStyle='#2b3440';x.lineWidth=9*s;x.beginPath();x.moveTo(-9*s,-2);x.lineTo(-4*s+sway,-24*s);x.moveTo(9*s,-2-Math.max(0,w)*4*s);x.lineTo(4*s+sway,-24*s);x.stroke();
+  x.fillStyle=body;x.strokeStyle='#dfe8f0';x.lineWidth=1.2;x.beginPath();x.moveTo(-9*s+sway,-22*s);x.lineTo(-12*s+sway,-48*s);x.quadraticCurveTo(sway,-55*s,12*s+sway,-48*s);x.lineTo(9*s+sway,-22*s);x.closePath();x.fill();x.stroke();
+  x.strokeStyle=skin;x.lineWidth=5*s;x.beginPath();x.moveTo(-11*s+sway,-45*s);x.lineTo(-20*s+sway,-33*s-w*3*s);x.moveTo(11*s+sway,-45*s);x.lineTo(20*s+sway,-33*s+w*3*s);x.stroke();
+  x.fillStyle=skin;x.beginPath();x.arc(sway*1.4,-61*s,10*s,0,7);x.fill();x.fillStyle=people?'#141a20':'#ff3b26';x.shadowColor=people?'transparent':'#ff3b26';x.shadowBlur=people?0:8;x.beginPath();x.arc(sway*1.4-3.5*s,-62*s,2.2*s,0,7);x.arc(sway*1.4+3.5*s,-62*s,2.2*s,0,7);x.fill();x.restore()}
+ function frame(now){
+  if(!live)return;const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;wait-=dt;
+  if(made<total&&wait<=0){made++;wait=Math.max(.45,1.15-t*.03);const sx=Math.random()<.5?Math.random()*W2*.45:W2-Math.random()*W2*.45,sy=H2*.3+Math.random()*H2*.12;
+   list.push({x:sx,y:sy,sx,sy,p:0,v:.13+Math.random()*.05+Math.min(.08,S.day*.004),ph:Math.random()*7,s:.6,human:people&&made%4===2,breath:0})}
+  for(const z of list){if(z.dead!==undefined){z.dead-=dt;continue}z.p+=dt*z.v;z.x=z.sx+(hx-z.sx)*z.p;z.y=z.sy+(hy-z.sy)*z.p;z.s=.6+z.p*.8;
+   if(z.human){z.breath-=dt;if(z.breath<=0){z.breath=.55;puffs.push({z,t:0})}}
+   if(z.p>=1){if(!z.human)hit++;z.dead=0;z.gone=1}}
+  for(let i=list.length-1;i>=0;i--)if(list[i].dead!==undefined&&list[i].dead<=0)list.splice(i,1);
+  const sky=x.createLinearGradient(0,0,0,H2);sky.addColorStop(0,'#05070d');sky.addColorStop(.35,'#16213a');sky.addColorStop(.4,'#141821');sky.addColorStop(1,'#07080b');x.fillStyle=sky;x.fillRect(0,0,W2,H2);
+  x.fillStyle='#0a0d16';for(let i=0;i<14;i++){const bw=W2/13;x.fillRect(i*bw,H2*.34-(i*53%70),bw-6,(i*53%70)+4)}
+  const lamp=x.createRadialGradient(hx,hy,10,hx,hy,H2*.55);lamp.addColorStop(0,'#ffb45455');lamp.addColorStop(1,'#ffb45400');x.fillStyle=lamp;x.fillRect(0,0,W2,H2);
+  [...list].sort((a,b)=>a.y-b.y).forEach(figure);
+  for(let i=puffs.length-1;i>=0;i--){const p=puffs[i];p.t+=dt;if(p.t>.9||p.z.dead!==undefined){puffs.splice(i,1);continue}x.fillStyle=`rgba(255,255,255,${.75*(1-p.t/.9)})`;x.beginPath();x.arc(p.z.x+(18+p.t*30)*p.z.s,p.z.y-(82+p.t*16)*p.z.s,(7+p.t*13)*p.z.s,0,7);x.fill()}
+  x.fillStyle='#4a3a2c';x.fillRect(hx-60,hy,120,26);x.fillStyle='#c9893f';x.fillRect(hx-60,hy,120,5);x.fillStyle='#ffe2b8';x.font='700 13px Rajdhani,sans-serif';x.textAlign='center';x.fillText('YOUR HATCH',hx,hy+19);
+  if(flash){flash.t-=dt;x.strokeStyle='#fff3c0';x.lineWidth=3;x.beginPath();x.moveTo(hx,hy);x.lineTo(flash.x,flash.y);x.stroke();if(flash.t<=0)flash=null}
+  o.querySelector('#ws').textContent=`Stopped ${stop}  ·  Got through ${hit}${wrong?'  ·  People shot '+wrong:''}  ·  Left ${total-made+list.filter(z=>z.dead===undefined).length}`;
+  if(made>=total&&!list.length){endT+=dt;if(endT>.8)return finish()}
+  requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+}
+const endNow=$('end').onclick;
+$('end').onclick=()=>{if(night||S.over||document.getElementById('watch'))return;
+ watch((b,stop,hit,wrong)=>{S.watch={d:S.day,b};if(wrong){ST().shot=(ST().shot||0)+wrong;note('You shot someone who was breathing. You will not forget it.')}endNow();if(night&&(b||wrong)){const done=night.done;night.done=()=>{done();$('box').insertBefore(el('p',`<b class="${b<0?'neg':'pos'}">Your aim: ${b>0?'+':''}${b} defense.</b>${wrong?' <span class="neg">One of them was a person.</span>':''}`),$('box').children[1]||null)}}})};
+S.people.forEach(p=>{if(p.name==='Lena')p.name='Lina'});
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
